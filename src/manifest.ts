@@ -1,44 +1,23 @@
-import fs from 'fs-extra'
+import { readFile } from 'node:fs/promises'
 
-import {
-  isDev,
-  port,
-  r,
-} from '../scripts/utils'
+import { r } from '../scripts/utils'
 
 import type { Manifest } from 'webextension-polyfill'
 import type PkgType from '../package.json'
 
-export async function getManifest() {
-  const pkg = (await fs.readJSON(r('package.json'))) as typeof PkgType
+export async function getManifest(): Promise<Manifest.WebExtensionManifest> {
+  const pkg = JSON.parse(await readFile(r('package.json'), 'utf-8')) as typeof PkgType
 
-  // update this file to update this manifest.json
-  // can also be conditional based on your need
-  const manifest: Manifest.WebExtensionManifest = {
+  return {
     manifest_version: 3,
     name: pkg.displayName || pkg.name,
     version: pkg.version,
     description: pkg.description,
-    action: {
-      default_icon: './assets/icon-512.png',
-      default_popup: './dist/popup/index.html',
-    },
-    options_ui: {
-      page: './dist/options/index.html',
-      open_in_tab: true,
-    },
-    background: {
-      service_worker: './dist/background/index.mjs',
-    },
     icons: {
       16: './assets/icon-512.png',
       48: './assets/icon-512.png',
       128: './assets/icon-512.png',
     },
-    // tabGroups - for command: group-tabs
-    // tabs - for command: group-tabs
-    permissions: ['tabs', 'storage', 'notifications', 'activeTab', 'tabGroups'],
-    host_permissions: ['*://*/*'],
     content_scripts: [
       {
         matches: ['http://*/*', 'https://*/*'],
@@ -51,17 +30,5 @@ export async function getManifest() {
         matches: ['<all_urls>'],
       },
     ],
-    content_security_policy: {
-      extension_pages: isDev
-        // this is required on dev for Vite script to load
-        ? `script-src 'self' http://localhost:${port}; object-src 'self' http://localhost:${port}`
-        : 'script-src \'self\'; object-src \'self\'',
-    },
   }
-
-  if (isDev) {
-    manifest.permissions?.push('webNavigation')
-  }
-
-  return manifest
 }

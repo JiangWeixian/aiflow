@@ -1,19 +1,9 @@
-import replace from '@rollup/plugin-replace'
 import react from '@vitejs/plugin-react'
-import AutoImport from 'unplugin-auto-import/vite'
 import { defineConfig } from 'vite'
-import svgr from 'vite-plugin-svgr'
 
-import {
-  isDev,
-  port,
-  r,
-} from './scripts/utils'
-import { MV3Hmr } from './vite-mv-hmr'
+import { isDev, r } from './scripts/utils.ts'
 
-import type { UserConfig } from 'vite'
-
-export const sharedConfig: UserConfig = {
+export default defineConfig({
   root: r('src'),
   resolve: {
     alias: {
@@ -21,78 +11,27 @@ export const sharedConfig: UserConfig = {
     },
   },
   define: {
-    __DEV__: isDev,
+    __DEV__: JSON.stringify(isDev),
+    'process.env.NODE_ENV': JSON.stringify(isDev ? 'development' : 'production'),
   },
-  plugins: [
-    react(),
-    AutoImport({
-      imports: [
-        {
-          'webextension-polyfill': [['default', 'browser']],
-        },
-      ],
-      dts: r('src/auto-imports.d.ts'),
-    }),
-
-    replace({
-      preventAssignment: true,
-      values: {
-        __DEV__: JSON.stringify(isDev),
-        'process.env.NODE_ENV': JSON.stringify(isDev ? 'development' : 'production'),
-      },
-    }),
-
-    svgr(),
-
-    // rewrite assets to use relative path
-    {
-      name: 'assets-rewrite',
-      enforce: 'post',
-      apply: 'build',
-      transformIndexHtml(html) {
-        return html.replace(/"\/assets\//g, '"../assets/')
+  plugins: [react()],
+  build: {
+    outDir: r('extension/dist/contentScripts'),
+    minify: !isDev,
+    cssCodeSplit: false,
+    emptyOutDir: false,
+    sourcemap: false,
+    lib: {
+      entry: r('src/contentScripts/index.tsx'),
+      formats: ['iife'],
+      name: 'aiflow',
+      cssFileName: 'style',
+    },
+    rollupOptions: {
+      output: {
+        entryFileNames: 'index.global.js',
+        format: 'iife',
       },
     },
-  ],
-  optimizeDeps: {
-    include: ['webextension-polyfill'],
   },
-}
-
-export default defineConfig(({ command }) => {
-  return {
-    ...sharedConfig,
-    base: command === 'serve' ? `http://localhost:${port}/` : undefined,
-    server: {
-      port,
-      hmr: {
-        host: 'localhost',
-      },
-    },
-    build: {
-      outDir: r('extension/dist'),
-      emptyOutDir: false,
-      sourcemap: isDev ? 'inline' : false,
-      // https://developer.chrome.com/docs/webstore/program_policies/#:~:text=Code%20Readability%20Requirements
-      terserOptions: {
-        mangle: false,
-        compress: {
-          drop_console: !isDev,
-          drop_debugger: !isDev,
-        },
-      },
-      minify: 'terser',
-      rollupOptions: {
-        input: {
-          options: r('src/options/index.html'),
-          popup: r('src/popup/index.html'),
-        },
-      },
-    },
-    plugins: [
-      ...sharedConfig.plugins!,
-      // popup & options page hmr
-      isDev && MV3Hmr(),
-    ],
-  }
 })

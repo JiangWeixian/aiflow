@@ -4,11 +4,11 @@ import { defineConfig } from 'vitest/config'
 
 const config = defineConfig({
   test: {
-    include: ['./test/**/*'],
+    include: ['test/**/*.test.ts'],
   },
   resolve: {
     alias: {
-      '~': path.resolve(__dirname, './src'),
+      '~': path.resolve(import.meta.dirname, './src'),
     },
   },
 })

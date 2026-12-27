@@ -158,6 +158,4 @@ out
 .yarn/install-state.gz
 .pnp.*
 
-# Build
-# extension
-# dist
+.audit/
