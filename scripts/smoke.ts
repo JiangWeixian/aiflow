@@ -1,13 +1,224 @@
+import type { BrowserContext, Locator, Page, Worker } from 'playwright'
 import { strict as assert } from 'node:assert'
 import { once } from 'node:events'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
+
 import { join, resolve } from 'node:path'
+import process from 'node:process'
 
 import { chromium } from 'playwright'
 
-import type { BrowserContext, Locator, Page } from 'playwright'
+async function readEnabledExtensionIds(worker: Worker): Promise<unknown> {
+  return worker.evaluate(async () => {
+    const chrome = (globalThis as unknown as {
+      chrome: {
+        storage: {
+          local: {
+            get: (key: string) => Promise<Record<string, unknown>>
+          }
+        }
+      }
+    }).chrome
+    const stored = await chrome.storage.local.get('aiflow-enabled-extensions')
+    return stored['aiflow-enabled-extensions'] ?? []
+  })
+}
+
+async function verifyExtensionLifecycle(page: Page, host: Locator, shortcut: string, worker: Worker) {
+  const dialog = host.getByRole('dialog')
+  const input = dialog.locator('input')
+  await input.fill('')
+  const option = (name: RegExp) => dialog.getByRole('option', { name })
+  const resultStatus = dialog.getByRole('status', { name: 'Command result' })
+  const openManage = async () => {
+    await input.fill('Manage Extensions')
+    await input.press('Enter')
+    await option(/^Back to commands/).waitFor({ state: 'visible' })
+    assert.equal(await input.inputValue(), '', 'Opening Manage Extensions should clear search')
+  }
+  const backToCommands = async () => {
+    await input.fill('Back to commands')
+    await input.press('Enter')
+    await option(/^Manage Extensions/).waitFor({ state: 'visible' })
+    assert.equal(await input.inputValue(), '', 'Returning home should clear search')
+  }
+  const select = async (name: string) => {
+    await input.fill(name)
+    await input.press('Enter')
+  }
+  const verifyPresets = async () => {
+    await select('Group Tabs')
+    await option(/^Topic/).waitFor({ state: 'visible' })
+    await option(/^Kanban/).waitFor({ state: 'visible' })
+    assert.equal(await input.inputValue(), '', 'Opening a command group should clear search')
+    assert.equal(await option(/^Kanban Preset/).count(), 0, 'Kanban Preset should not be a standalone command')
+  }
+
+  assert.equal(await option(/^Group Tabs/).count(), 0, 'Group Tabs should start absent from the home view')
+  assert.equal(await dialog.getByText('On-demand', { exact: true }).count(), 0, 'Empty groups should not render headings')
+  const titleBox = await dialog.getByRole('heading', { name: 'aiflow', exact: true }).boundingBox()
+  assert.ok(titleBox && titleBox.width <= 1 && titleBox.height <= 1, 'The accessible dialog title should be visually hidden')
+  console.log('PASS the initial home view hides the empty group and keeps only an accessible title')
+
+  const peerPage = await page.context().newPage()
+  const peerErrors: Error[] = []
+  peerPage.on('pageerror', error => peerErrors.push(error))
+  await peerPage.goto(page.url())
+  const peerDialog = peerPage.locator('#aiflow').getByRole('dialog')
+  const peerInput = peerDialog.locator('input')
+  const peerOption = (name: RegExp) => peerDialog.getByRole('option', { name })
+  await peerPage.locator('#aiflow').waitFor({ state: 'attached' })
+  await peerPage.keyboard.press(shortcut)
+  await peerDialog.waitFor({ state: 'visible' })
+  assert.equal(await peerOption(/^Group Tabs/).count(), 0, 'The peer tab should start with Group Tabs disabled')
+  await page.bringToFront()
+
+  await openManage()
+  await option(/^Group Tabs Enable/).waitFor({ state: 'visible' })
+  assert.equal(await option(/^Kanban/).count(), 0, 'Manage Extensions should contain only the Group Tabs extension')
+  await select('Group Tabs')
+  await option(/^Group Tabs Disable/).waitFor({ state: 'visible' })
+  assert.deepEqual(await readEnabledExtensionIds(worker), ['group-tabs'])
+  await peerOption(/^Group Tabs/).waitFor({ state: 'visible' })
+  console.log('PASS Manage Extensions enables Group Tabs and synchronizes the already-open peer tab')
+
+  await peerPage.bringToFront()
+  await peerInput.fill('Group Tabs')
+  await peerInput.press('Enter')
+  await peerOption(/^Topic/).waitFor({ state: 'visible' })
+  await peerInput.fill('Topic')
+  await page.bringToFront()
+
+  await backToCommands()
+  await option(/^Group Tabs/).waitFor({ state: 'visible' })
+  await select('Hello World')
+  await resultStatus.getByText('Hello from aiflow.', { exact: true }).waitFor({ state: 'visible' })
+  await verifyPresets()
+  assert.equal(await resultStatus.textContent(), 'Hello from aiflow.', 'Navigation should preserve the current status')
+  console.log('PASS the Group Tabs extension contains Topic and Kanban preset actions')
+
+  const readCommandFontSize = async () => host.evaluate((element) => {
+    const command = element.shadowRoot?.querySelector('[cmdk-item] > span')
+    if (!command)
+      throw new Error('Could not measure command typography')
+    return Number.parseFloat(getComputedStyle(command).fontSize)
+  })
+  const baseFontSize = await readCommandFontSize()
+  await page.evaluate('document.documentElement.style.fontSize = "200%"')
+  assert.equal(await readCommandFontSize(), baseFontSize * 2, 'Palette text should scale with the root font size')
+  for (const [width, height] of [
+    [320, 800],
+    [320, 667],
+    [1_280, 720],
+    [2_560, 800],
+  ]) {
+    await page.setViewportSize({ width, height })
+    const dimensions = await host.evaluate((element) => {
+      const rootElement = element.shadowRoot?.querySelector('.aiflow-dialog [cmdk-root]')
+      if (!rootElement)
+        throw new Error('Could not measure the command root')
+      const rootRect = rootElement.getBoundingClientRect()
+      const escapeKey = rootElement.querySelector('kbd')
+      if (!escapeKey)
+        throw new Error('Could not measure the Escape keycap')
+      const resultElement = rootElement.querySelector('.aiflow-result')
+      if (!resultElement)
+        throw new Error('Could not measure the command result')
+      const contentOverflow = Array.from(rootElement.querySelectorAll(
+        '[cmdk-item], [cmdk-item] > span, [cmdk-input], [cmdk-raycast-footer], [cmdk-raycast-footer] *, .aiflow-result',
+      )).some((content) => {
+        const rect = content.getBoundingClientRect()
+        if (rect.width === 0 && rect.height === 0)
+          return false
+        return rect.left < rootRect.left - 1 || rect.right > rootRect.right + 1
+      })
+      return {
+        viewportWidth: window.innerWidth,
+        viewportHeight: window.innerHeight,
+        rootLeft: rootRect.left,
+        rootRight: rootRect.right,
+        rootBottom: rootRect.bottom,
+        contentOverflow,
+        escapeKeyOverflow: escapeKey.scrollWidth > escapeKey.clientWidth,
+        resultOverflow: resultElement.scrollHeight > resultElement.clientHeight,
+      }
+    })
+    const overflow = dimensions.rootLeft < 0
+      || dimensions.rootRight > dimensions.viewportWidth
+      || dimensions.rootBottom > dimensions.viewportHeight + 1
+      || dimensions.contentOverflow
+      || dimensions.escapeKeyOverflow
+      || dimensions.resultOverflow
+    if (overflow) {
+      console.error('Preset dialog dimensions:', dimensions)
+      await page.screenshot({ path: '/tmp/aiflow-preset-overflow.png' })
+    }
+    assert.ok(
+      !overflow,
+      `The preset content should stay inside the viewport at ${width}x${height} and 200% text`,
+    )
+    if (width === 320 && height === 800) {
+      await input.press('ArrowDown')
+      assert.equal(await option(/^Topic/).getAttribute('aria-selected'), 'true', 'ArrowDown should select Topic')
+      await input.press('ArrowDown')
+      const kanban = option(/^Kanban/)
+      assert.equal(await kanban.getAttribute('aria-selected'), 'true', 'ArrowDown should select Kanban')
+      const itemBox = await kanban.boundingBox()
+      const listBox = await dialog.locator('[cmdk-list]').boundingBox()
+      assert.ok(
+        itemBox && listBox && itemBox.y >= listBox.y && itemBox.y + itemBox.height <= listBox.y + listBox.height + 1,
+        'Keyboard navigation should scroll Kanban fully into the list viewport',
+      )
+    }
+  }
+  await page.evaluate('document.documentElement.style.fontSize = "100%"')
+  await page.setViewportSize({ width: 1_280, height: 720 })
+  console.log('PASS the populated preset dialog fits four viewport sizes with 200% text')
+
+  await backToCommands()
+  await openManage()
+  await option(/^Group Tabs Disable/).waitFor({ state: 'visible' })
+  assert.equal(await option(/^Kanban/).count(), 0, 'Kanban should not have a separate manage entry')
+  console.log('PASS the manage view shows one enabled Group Tabs extension')
+
+  await page.reload()
+  await host.waitFor({ state: 'attached' })
+  await page.keyboard.press(shortcut)
+  await dialog.waitFor({ state: 'visible' })
+  await option(/^Group Tabs/).waitFor({ state: 'visible' })
+  assert.deepEqual(await readEnabledExtensionIds(worker), ['group-tabs'])
+  await verifyPresets()
+  console.log('PASS a page refresh restores Group Tabs and its presets from extension storage')
+
+  await backToCommands()
+  await openManage()
+  await select('Group Tabs')
+  await option(/^Group Tabs Enable/).waitFor({ state: 'visible' })
+  assert.deepEqual(await readEnabledExtensionIds(worker), [])
+  await peerOption(/^Back to commands/).waitFor({ state: 'detached' })
+  await peerOption(/^Manage Extensions/).waitFor({ state: 'visible' })
+  assert.equal(await peerInput.inputValue(), '', 'External disable should clear the stale group search')
+  await backToCommands()
+  assert.equal(await option(/^Group Tabs/).count(), 0, 'Disabled Group Tabs should leave the home view')
+  console.log('PASS disabling removes the extension, clears storage, and synchronizes the peer tab')
+
+  await openManage()
+  await select('Group Tabs')
+  await option(/^Group Tabs Disable/).waitFor({ state: 'visible' })
+  assert.deepEqual(await readEnabledExtensionIds(worker), ['group-tabs'])
+  await backToCommands()
+  await option(/^Group Tabs/).waitFor({ state: 'visible' })
+  await peerOption(/^Group Tabs/).waitFor({ state: 'visible' })
+  await peerOption(/^Manage Extensions/).waitFor({ state: 'visible' })
+  assert.equal(await peerOption(/^Back to commands/).count(), 0, 'Re-enabling should leave the peer on home')
+  assert.equal(await peerInput.inputValue(), '', 'Re-enabling should not restore the stale group search')
+  await verifyPresets()
+  assert.equal(peerErrors.length, 0, `Unexpected peer page errors: ${peerErrors.map(error => error.message).join('; ')}`)
+  await peerPage.close()
+  console.log('PASS re-enabling restores the same presets and synchronizes the peer tab again')
+}
 
 async function verifyProductionHost(page: Page, host: Locator, shortcut: string) {
   assert.equal(await page.locator('#aiflow').count(), 1, 'Expected one #aiflow host')
@@ -17,8 +228,11 @@ async function verifyProductionHost(page: Page, host: Locator, shortcut: string)
     let attachErrorName: string | null = null
     try {
       element.attachShadow({ mode: 'open' })
-    } catch (error) {
-      attachErrorName = error instanceof DOMException ? error.name : String(error)
+    }
+    catch (error) {
+      attachErrorName = error instanceof DOMException
+        ? error.name
+        : String(error)
     }
     return { hasOpenShadowRoot, attachErrorName }
   })
@@ -80,17 +294,23 @@ async function main() {
     await page.goto(origin)
     const host = page.locator('#aiflow')
     await host.waitFor({ state: 'attached' })
-    const shortcut = process.platform === 'darwin' ? 'Meta+j' : 'Control+j'
+    const shortcut = process.platform === 'darwin'
+      ? 'Meta+j'
+      : 'Control+j'
 
     if (isProduction) {
       await verifyProductionHost(page, host, shortcut)
-    } else {
+    }
+    else {
+      const worker = context.serviceWorkers()[0] ?? await context.waitForEvent('serviceworker')
       const dialog = host.getByRole('dialog')
       const input = dialog.locator('input')
       const commandItems = dialog.getByRole('option')
       const emptyStatus = dialog.getByRole('status', { name: 'Command status' })
       const resultStatus = dialog.getByRole('status', { name: 'Command result' })
-      const nonPlatformShortcut = process.platform === 'darwin' ? 'Control+j' : 'Meta+j'
+      const nonPlatformShortcut = process.platform === 'darwin'
+        ? 'Control+j'
+        : 'Meta+j'
 
       await page.keyboard.press(shortcut)
       await dialog.waitFor({ state: 'visible' })
@@ -155,6 +375,8 @@ async function main() {
       await dialog.waitFor({ state: 'visible' })
       assert.equal(await page.locator('#aiflow').count(), 1, 'Reopening should leave exactly one #aiflow host')
       console.log('PASS reopening leaves exactly one #aiflow host')
+
+      await verifyExtensionLifecycle(page, host, shortcut, worker)
     }
 
     assert.equal(
@@ -162,7 +384,8 @@ async function main() {
       0,
       `Unexpected page errors: ${pageErrors.map(error => error.message).join('; ')}`,
     )
-  } finally {
+  }
+  finally {
     await context?.close()
     server.close()
     await once(server, 'close')

@@ -8,6 +8,14 @@
     "48": "./assets/icon-512.png",
     "128": "./assets/icon-512.png"
   },
+  "background": {
+    "service_worker": "./dist/background/index.js"
+  },
+  "permissions": [
+    "tabs",
+    "tabGroups",
+    "storage"
+  ],
   "content_scripts": [
     {
       "matches": [

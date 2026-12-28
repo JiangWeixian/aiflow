@@ -2,7 +2,7 @@ import { expect, it } from 'vitest'
 
 import { getManifest } from '../src/manifest'
 
-it('exposes only the content-script extension entry and public stylesheet', async () => {
+it('exposes the content script, public stylesheet, and native tab-grouping background', async () => {
   const manifest = await getManifest()
 
   expect(manifest.manifest_version).toBe(3)
@@ -19,17 +19,22 @@ it('exposes only the content-script extension entry and public stylesheet', asyn
     },
   ])
 
+  expect(manifest.background).toEqual({
+    service_worker: './dist/background/index.js',
+  })
+  expect(manifest.permissions).toEqual(['tabs', 'tabGroups', 'storage'])
+
   expect(manifest).not.toHaveProperty('action')
   expect(manifest).not.toHaveProperty('options_ui')
-  expect(manifest).not.toHaveProperty('background')
-  expect(manifest).not.toHaveProperty('permissions')
   expect(manifest).not.toHaveProperty('host_permissions')
   expect(Object.keys(manifest).sort()).toEqual([
+    'background',
     'content_scripts',
     'description',
     'icons',
     'manifest_version',
     'name',
+    'permissions',
     'version',
     'web_accessible_resources',
   ])

@@ -13,5 +13,6 @@ minimumReleaseAgeExclude:
   - '@radix-ui/react-use-effect-event@0.0.9'
   - '@radix-ui/react-use-layout-effect@1.1.8'
   - '@radix-ui/utils@0.0.8'
+
 allowBuilds:
   esbuild: true

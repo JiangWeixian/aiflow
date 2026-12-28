@@ -1,0 +1,38 @@
+import type { GroupingPreset } from './group-tabs/types'
+import type { ExtensionDefinition } from './types'
+
+import { createGroupTabsExtension, GROUP_TABS_EXTENSION_ID } from './group-tabs'
+import { createHelloWorldExtension, HELLO_WORLD_EXTENSION_ID } from './hello-world'
+
+export const EXTENSION_STORAGE_KEY = 'aiflow-enabled-extensions'
+
+export type BusinessExtensionId = typeof HELLO_WORLD_EXTENSION_ID | typeof GROUP_TABS_EXTENSION_ID
+export type OnDemandExtensionId = typeof GROUP_TABS_EXTENSION_ID
+
+export interface ExtensionActions {
+  onHello: () => void
+  runGroupTabs: (preset?: GroupingPreset) => void
+}
+
+const ON_DEMAND_EXTENSION_IDS = new Set<string>([GROUP_TABS_EXTENSION_ID])
+
+export function createExtensionDefinitions(
+  actions: ExtensionActions,
+): Record<BusinessExtensionId, ExtensionDefinition> {
+  return {
+    [HELLO_WORLD_EXTENSION_ID]: createHelloWorldExtension(actions.onHello),
+    [GROUP_TABS_EXTENSION_ID]: createGroupTabsExtension(actions.runGroupTabs),
+  }
+}
+
+export function parseEnabledExtensionIds(value: unknown): OnDemandExtensionId[] {
+  if (!Array.isArray(value))
+    return []
+  return [
+    ...new Set(
+      value.filter(
+        (id): id is OnDemandExtensionId => typeof id === 'string' && ON_DEMAND_EXTENSION_IDS.has(id),
+      ),
+    ),
+  ]
+}

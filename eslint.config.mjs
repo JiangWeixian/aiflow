@@ -1,30 +1,31 @@
-import js from '@eslint/js'
-import reactHooks from 'eslint-plugin-react-hooks'
-import globals from 'globals'
-import tseslint from 'typescript-eslint'
+import antfu from '@antfu/eslint-config'
+import chromeExtensions from 'eslint-plugin-chrome-extensions'
 
-export default tseslint.config(
+export default antfu(
   {
-    ignores: ['dist', 'node_modules', 'public', 'extension', '.superpowers'],
+    react: true,
+    typescript: true,
+    ignores: [
+      'dist',
+      'public',
+      'extension',
+      '.superpowers',
+    ],
   },
   {
-    files: ['**/*.{js,mjs,cjs,ts,tsx}'],
-    extends: [
-      js.configs.recommended,
-      ...tseslint.configs.recommended,
-    ],
-    languageOptions: {
-      ecmaVersion: 2022,
-      globals: {
-        ...globals.browser,
-        ...globals.node,
-      },
-    },
-    plugins: {
-      'react-hooks': reactHooks,
-    },
+    files: ['src/**/*.{cjs,cts,js,jsx,mjs,mts,ts,tsx}'],
+    ...chromeExtensions.configs.recommended,
+  },
+  {
+    files: ['src/features/extensions/group-tabs/language-model.ts'],
     rules: {
-      ...reactHooks.configs.recommended.rules,
+      'vars-on-top': 'off',
+    },
+  },
+  {
+    files: ['pnpm-workspace.yaml'],
+    rules: {
+      'pnpm/yaml-enforce-settings': 'off',
     },
   },
 )

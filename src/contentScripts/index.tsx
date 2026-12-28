@@ -8,7 +8,9 @@ import './views/style.css'
 const container = document.createElement('div')
 const root = document.createElement('div')
 const style = document.createElement('link')
-const shadow = container.attachShadow({ mode: __DEV__ ? 'open' : 'closed' })
+const shadow = container.attachShadow({
+  mode: __DEV__ ? 'open' : 'closed',
+})
 
 container.id = 'aiflow'
 style.rel = 'stylesheet'
