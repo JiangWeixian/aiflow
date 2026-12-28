@@ -22,7 +22,12 @@ it('exposes the content script, public stylesheet, and native tab-grouping backg
   expect(manifest.background).toEqual({
     service_worker: './dist/background/index.js',
   })
-  expect(manifest.permissions).toEqual(['tabs', 'tabGroups', 'storage'])
+  expect(manifest.permissions).toEqual([
+    'tabs',
+    'tabGroups',
+    'storage',
+    'processes',
+  ])
 
   expect(manifest).not.toHaveProperty('action')
   expect(manifest).not.toHaveProperty('options_ui')

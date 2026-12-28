@@ -11,6 +11,7 @@ import {
   listWindowTabs,
   runBackgroundGroupTabs,
 } from './group-tabs'
+import { collectTabResources } from './tab-resources'
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null
@@ -68,6 +69,8 @@ browser.runtime.onMessage.addListener((message: unknown, sender: Runtime.Message
       return backgroundGroupTabsFromMessage(message, sender.tab?.windowId)
     case 'cancel-background-group-tabs':
       return cancelBackgroundGroupTabsFromMessage(message)
+    case 'tab-resources':
+      return collectTabResources(sender.tab?.windowId)
     default:
       return undefined
   }

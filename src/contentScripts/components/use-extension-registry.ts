@@ -22,10 +22,22 @@ const browserExtensionStorage: ExtensionStorage = {
 export function useExtensionRegistry(
   onHello: () => void,
   runGroupTabs: (preset?: GroupingPreset) => void,
+  openGroupTabsSettings: () => void,
+  runTabResources: () => void,
 ) {
   const definitions = useMemo(
-    () => createExtensionDefinitions({ onHello, runGroupTabs }),
-    [onHello, runGroupTabs],
+    () => createExtensionDefinitions({
+      onHello,
+      runGroupTabs,
+      openGroupTabsSettings,
+      runTabResources,
+    }),
+    [
+      onHello,
+      runGroupTabs,
+      openGroupTabsSettings,
+      runTabResources,
+    ],
   )
   const store = useMemo(
     () => createExtensionStore(definitions, browserExtensionStorage),

@@ -26,6 +26,22 @@ async function readEnabledExtensionIds(worker: Worker): Promise<unknown> {
   })
 }
 
+async function readDefaultPreset(worker: Worker): Promise<unknown> {
+  return worker.evaluate(async () => {
+    const chrome = (globalThis as unknown as {
+      chrome: {
+        storage: {
+          local: {
+            get: (key: string) => Promise<Record<string, { defaultPreset?: string } | undefined>>
+          }
+        }
+      }
+    }).chrome
+    const stored = await chrome.storage.local.get('aiflow-group-tabs-settings')
+    return stored['aiflow-group-tabs-settings']?.defaultPreset
+  })
+}
+
 async function verifyExtensionLifecycle(page: Page, host: Locator, shortcut: string, worker: Worker) {
   const dialog = host.getByRole('dialog')
   const input = dialog.locator('input')
@@ -57,6 +73,7 @@ async function verifyExtensionLifecycle(page: Page, host: Locator, shortcut: str
   }
 
   assert.equal(await option(/^Group Tabs/).count(), 0, 'Group Tabs should start absent from the home view')
+  assert.equal(await option(/^Tab Resources/).count(), 0, 'Tab Resources should start absent from the home view')
   assert.equal(await dialog.getByText('On-demand', { exact: true }).count(), 0, 'Empty groups should not render headings')
   const titleBox = await dialog.getByRole('heading', { name: 'aiflow', exact: true }).boundingBox()
   assert.ok(titleBox && titleBox.width <= 1 && titleBox.height <= 1, 'The accessible dialog title should be visually hidden')
@@ -77,7 +94,7 @@ async function verifyExtensionLifecycle(page: Page, host: Locator, shortcut: str
 
   await openManage()
   await option(/^Group Tabs Enable/).waitFor({ state: 'visible' })
-  assert.equal(await option(/^Kanban/).count(), 0, 'Manage Extensions should contain only the Group Tabs extension')
+  assert.equal(await option(/^Kanban/).count(), 0, 'Kanban should not be a separate extension')
   await select('Group Tabs')
   await option(/^Group Tabs Disable/).waitFor({ state: 'visible' })
   assert.deepEqual(await readEnabledExtensionIds(worker), ['group-tabs'])
@@ -160,8 +177,7 @@ async function verifyExtensionLifecycle(page: Page, host: Locator, shortcut: str
       `The preset content should stay inside the viewport at ${width}x${height} and 200% text`,
     )
     if (width === 320 && height === 800) {
-      await input.press('ArrowDown')
-      assert.equal(await option(/^Topic/).getAttribute('aria-selected'), 'true', 'ArrowDown should select Topic')
+      assert.equal(await option(/^Topic/).getAttribute('aria-selected'), 'true', 'Topic should be preselected by default')
       await input.press('ArrowDown')
       const kanban = option(/^Kanban/)
       assert.equal(await kanban.getAttribute('aria-selected'), 'true', 'ArrowDown should select Kanban')
@@ -218,6 +234,128 @@ async function verifyExtensionLifecycle(page: Page, host: Locator, shortcut: str
   assert.equal(peerErrors.length, 0, `Unexpected peer page errors: ${peerErrors.map(error => error.message).join('; ')}`)
   await peerPage.close()
   console.log('PASS re-enabling restores the same presets and synchronizes the peer tab again')
+
+  await select('Settings')
+  await dialog.getByRole('heading', { name: 'Choose a default classification preset', exact: true }).waitFor({ state: 'visible' })
+  await dialog.getByRole('radio', { name: /^Kanban/ }).check()
+  await dialog.getByText('Kanban will be used for new runs', { exact: true }).waitFor({ state: 'visible' })
+  assert.equal(await readDefaultPreset(worker), 'kanban')
+  const settingsFooter = dialog.locator('.settings-footer')
+  await settingsFooter.scrollIntoViewIfNeeded()
+  const settingsFooterBox = await settingsFooter.boundingBox()
+  const settingsRootBox = await dialog.locator('[cmdk-root]').boundingBox()
+  assert.ok(
+    settingsFooterBox && settingsRootBox && settingsFooterBox.y + settingsFooterBox.height <= settingsRootBox.y + settingsRootBox.height + 1,
+    'The settings footer should be reachable by scrolling',
+  )
+  await dialog.getByRole('button', { name: 'Back to Group Tabs', exact: true }).click()
+  const kanbanOption = option(/^Kanban/)
+  await kanbanOption.waitFor({ state: 'visible' })
+  assert.match(await kanbanOption.textContent() ?? '', /Default/)
+  assert.equal(await kanbanOption.getAttribute('aria-selected'), 'true', 'Kanban should be preselected by default')
+
+  await select('Settings')
+  await dialog.getByRole('button', { name: 'Restore default', exact: true }).click()
+  await dialog.getByText('Topic will be used for new runs', { exact: true }).waitFor({ state: 'visible' })
+  assert.equal(await readDefaultPreset(worker), 'topics')
+  await dialog.getByRole('button', { name: 'Back to Group Tabs', exact: true }).click()
+  await page.reload()
+  await host.waitFor({ state: 'attached' })
+  await page.keyboard.press(shortcut)
+  await dialog.waitFor({ state: 'visible' })
+  await select('Group Tabs')
+  const topicOption = option(/^Topic/)
+  await topicOption.waitFor({ state: 'visible' })
+  assert.match(await topicOption.textContent() ?? '', /Default/)
+  assert.equal(await topicOption.getAttribute('aria-selected'), 'true', 'Topic should be restored and preselected after reload')
+  console.log('PASS Group Tabs settings persist, preselect, reset, and restore the default preset')
+
+  await backToCommands()
+  await openManage()
+  await option(/^Tab Resources Enable/).waitFor({ state: 'visible' })
+  await select('Tab Resources')
+  await option(/^Tab Resources Disable/).waitFor({ state: 'visible' })
+  assert.deepEqual(await readEnabledExtensionIds(worker), ['group-tabs', 'tab-resources'])
+  await backToCommands()
+  await select('Tab Resources')
+  const resourcePanel = dialog.locator('.tab-resources-panel')
+  await resourcePanel.getByRole('heading', { name: 'Tab resources', exact: true }).waitFor({ state: 'visible' })
+  assert.equal(
+    await resourcePanel.locator(':scope > *').first().getAttribute('class'),
+    'resource-filter-wrap',
+    'The tab filter should be the first element in the resource view',
+  )
+  await resourcePanel.locator('.resource-tab-row').first().waitFor({ state: 'visible', timeout: 15_000 })
+  const resourceReport = await resourcePanel.textContent()
+  assert.match(resourceReport ?? '', /Private memory/)
+  assert.match(resourceReport ?? '', /PID/)
+  assert.match(resourceReport ?? '', /JS|CPU|Net/)
+  assert.match(resourceReport ?? '', /MB|KB|GB/)
+
+  const resourceFilter = resourcePanel.getByRole('searchbox', { name: 'Filter tabs or process IDs' })
+  await resourceFilter.fill('no-matching-tab-or-process')
+  await resourcePanel.getByText('No tabs or processes match this filter.').waitFor({ state: 'visible' })
+  await resourceFilter.fill('')
+  await resourcePanel.locator('.resource-tab-row').first().waitFor({ state: 'visible' })
+  await resourcePanel.getByRole('button', { name: 'Refresh', exact: true }).click()
+  await resourcePanel.getByRole('button', { name: 'Refresh', exact: true }).waitFor({ state: 'visible', timeout: 15_000 })
+  await resourcePanel.locator('.resource-tab-row').first().waitFor({ state: 'visible' })
+
+  assert.equal(
+    await resourcePanel.evaluate(panel => getComputedStyle(panel).color),
+    'rgb(237, 237, 237)',
+    'The resource panel should use the light foreground token',
+  )
+  await page.evaluate('document.documentElement.style.fontSize = "200%"')
+  for (const [width, height] of [
+    [320, 667],
+    [2_560, 800],
+  ]) {
+    await page.setViewportSize({ width, height })
+    await resourcePanel.locator('.resource-footer').scrollIntoViewIfNeeded()
+    const dimensions = await resourcePanel.evaluate((panel) => {
+      const root = panel.closest('[cmdk-root]')
+      const back = panel.querySelector('.resource-back')
+      const refresh = panel.querySelector('.resource-refresh')
+      const footer = panel.querySelector('.resource-footer')
+      if (!root || !back || !refresh || !footer)
+        throw new Error('Could not measure the resource panel')
+      const rootRect = root.getBoundingClientRect()
+      const backRect = back.getBoundingClientRect()
+      const refreshRect = refresh.getBoundingClientRect()
+      const footerRect = footer.getBoundingClientRect()
+      const contentOverflow = Array.from(root.querySelectorAll(
+        '.resource-summary strong, .resource-tab-name, .resource-tab-private, .resource-metrics, .resource-footer-note, .resource-host',
+      )).some((element) => {
+        const rect = element.getBoundingClientRect()
+        return rect.width > 0 && (rect.left < rootRect.left - 1 || rect.right > rootRect.right + 1)
+      })
+      return {
+        bottom: rootRect.bottom,
+        footerBottom: footerRect.bottom,
+        viewportHeight: window.innerHeight,
+        contentOverflow,
+        buttonsOverlap: backRect.left < refreshRect.right
+          && backRect.right > refreshRect.left
+          && backRect.top < refreshRect.bottom
+          && backRect.bottom > refreshRect.top,
+      }
+    })
+    assert.ok(
+      dimensions.bottom <= dimensions.viewportHeight + 1
+      && dimensions.footerBottom <= dimensions.bottom + 1
+      && !dimensions.contentOverflow
+      && !dimensions.buttonsOverlap,
+      `The resource view should fit ${width}x${height} with 200% text and reachable controls`,
+    )
+    console.log(`PASS resource layout fits ${width}x${height} with 200% text`)
+  }
+  await page.evaluate('document.documentElement.style.fontSize = "100%"')
+  await page.setViewportSize({ width: 1_280, height: 720 })
+
+  await resourcePanel.getByRole('button', { name: 'Back to commands', exact: true }).click()
+  await option(/^Tab Resources/).waitFor({ state: 'visible' })
+  console.log('PASS Tab Resources renders real process metrics, filtering, refresh, and back navigation')
 }
 
 async function verifyProductionHost(page: Page, host: Locator, shortcut: string) {

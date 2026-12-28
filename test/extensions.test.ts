@@ -3,7 +3,11 @@ import type { ExtensionStorage } from '../src/features/extensions/store'
 import type { ExtensionDefinition } from '../src/features/extensions/types'
 import { describe, expect, it, vi } from 'vitest'
 
-import { createExtensionDefinitions, parseEnabledExtensionIds } from '../src/features/extensions/registry'
+import {
+  createExtensionDefinitions,
+  parseEnabledExtensionIds,
+  TAB_RESOURCES_EXTENSION_ID,
+} from '../src/features/extensions/registry'
 import { createExtensionStore } from '../src/features/extensions/store'
 
 function createDeferred<T = void>() {
@@ -20,6 +24,8 @@ function createActions() {
   return {
     onHello: vi.fn(),
     runGroupTabs: vi.fn(),
+    openGroupTabsSettings: vi.fn(),
+    runTabResources: vi.fn(),
   }
 }
 
@@ -59,24 +65,30 @@ function createExtraOnDemandExtension(id = 'extra-extension', title = 'Extra Ext
 }
 
 describe('extension registry', () => {
-  it('registers only the Hello World built-in and Group Tabs on-demand business extensions', () => {
+  it('registers the Hello World built-in and Group Tabs and Tab Resources on-demand business extensions', () => {
     const definitions = createExtensionDefinitions(createActions())
 
-    expect(Object.keys(definitions)).toEqual(['hello-world', 'group-tabs'])
+    expect(TAB_RESOURCES_EXTENSION_ID).toBe('tab-resources')
+    expect(Object.keys(definitions)).toEqual(['hello-world', 'group-tabs', 'tab-resources'])
     expect(definitions['hello-world'].source).toBe('built-in')
     expect(definitions['group-tabs'].source).toBe('on-demand')
+    expect(definitions['tab-resources'].source).toBe('on-demand')
+    expect(definitions['tab-resources'].title).toBe('Tab Resources')
     expect('run' in definitions['hello-world']).toBe(false)
     expect('run' in definitions['group-tabs']).toBe(false)
+    expect('run' in definitions['tab-resources']).toBe(false)
     expect(typeof definitions['hello-world'].load).toBe('function')
     expect(typeof definitions['group-tabs'].load).toBe('function')
+    expect(typeof definitions['tab-resources'].load).toBe('function')
   })
 
-  it('loads Hello World and Group Tabs presets through the common async contract', async () => {
+  it('loads Hello World, Group Tabs presets, and Tab Resources through the common async contract', async () => {
     const actions = createActions()
     const definitions = createExtensionDefinitions(actions)
 
     expect(actions.onHello).not.toHaveBeenCalled()
     expect(actions.runGroupTabs).not.toHaveBeenCalled()
+    expect(actions.runTabResources).not.toHaveBeenCalled()
 
     const helloCommand = await definitions['hello-world'].load()
     expect(helloCommand.kind).toBe('action')
@@ -92,28 +104,47 @@ describe('extension registry', () => {
     expect(groupTabsCommand.id).toBe('group-tabs')
     expect(groupTabsCommand.title).toBe('Group Tabs')
     expect(groupTabsCommand.source).toBe('on-demand')
-    expect(groupTabsCommand.commands.map(command => command.title)).toEqual(['Topic', 'Kanban'])
+    expect(groupTabsCommand.commands.map(command => command.title)).toEqual(['Topic', 'Kanban', 'Settings'])
 
-    const [topicCommand, kanbanCommand] = groupTabsCommand.commands
+    const [topicCommand, kanbanCommand, settingsCommand] = groupTabsCommand.commands
     topicCommand.run()
     kanbanCommand.run()
+    settingsCommand.run()
 
     expect(actions.runGroupTabs).toHaveBeenNthCalledWith(1, 'topics')
     expect(actions.runGroupTabs).toHaveBeenNthCalledWith(2, 'kanban')
+    expect(actions.openGroupTabsSettings).toHaveBeenCalledOnce()
+
+    const tabResourcesCommand = await definitions['tab-resources'].load()
+    expect(tabResourcesCommand.kind).toBe('action')
+    if (tabResourcesCommand.kind !== 'action')
+      throw new Error('Expected action command')
+    expect(tabResourcesCommand.id).toBe('tab-resources')
+    expect(tabResourcesCommand.title).toBe('Tab Resources')
+    expect(tabResourcesCommand.source).toBe('on-demand')
+
+    tabResourcesCommand.run()
+    expect(actions.runTabResources).toHaveBeenCalledOnce()
   })
 
-  it('accepts only group-tabs as a persisted extension ID and ignores legacy kanban-preset', () => {
+  it('accepts both group-tabs and tab-resources as persisted extension IDs and ignores legacy kanban-preset', () => {
     expect(parseEnabledExtensionIds([
       'group-tabs',
+      'tab-resources',
       'group-tabs',
+      'tab-resources',
       'kanban-preset',
       'hello-world',
       'unknown',
-    ])).toEqual(['group-tabs'])
+    ])).toEqual(['group-tabs', 'tab-resources'])
     expect(parseEnabledExtensionIds(['kanban-preset'])).toEqual([])
     expect(parseEnabledExtensionIds('group-tabs')).toEqual([])
+    expect(parseEnabledExtensionIds('tab-resources')).toEqual([])
     expect(parseEnabledExtensionIds(null)).toEqual([])
-    expect(parseEnabledExtensionIds([1, 'group-tabs'])).toEqual(['group-tabs'])
+    expect(parseEnabledExtensionIds([1, 'tab-resources', 'group-tabs'])).toEqual([
+      'tab-resources',
+      'group-tabs',
+    ])
   })
 })
 
@@ -133,8 +164,39 @@ describe('extension store lifecycle', () => {
     const state = store.getSnapshot()
     expect(state.loadedCommands['hello-world']?.title).toBe('Hello World')
     expect(state.loadedCommands['group-tabs']).toBeUndefined()
+    expect(state.loadedCommands['tab-resources']).toBeUndefined()
     expect(state.enabledIds).toEqual([])
     expect(storage.setEnabledIds).not.toHaveBeenCalled()
+  })
+
+  it('restores and toggles both group-tabs and tab-resources independently', async () => {
+    const definitions = createExtensionDefinitions(createActions())
+    const { storage, getStored } = createFakeStorage(['group-tabs', 'tab-resources'])
+    const store = createExtensionStore(definitions, storage)
+
+    await store.initialize()
+    expect(store.getSnapshot().enabledIds).toEqual(['group-tabs', 'tab-resources'])
+    expect(store.getSnapshot().loadedCommands['group-tabs']?.kind).toBe('group')
+    expect(store.getSnapshot().loadedCommands['tab-resources']?.kind).toBe('action')
+
+    await store.disable('group-tabs')
+    expect(getStored()).toEqual(['tab-resources'])
+    expect(store.getSnapshot().enabledIds).toEqual(['tab-resources'])
+    expect(store.getSnapshot().loadedCommands['group-tabs']).toBeUndefined()
+    expect(store.getSnapshot().loadedCommands['tab-resources']?.title).toBe('Tab Resources')
+    expect(store.getSnapshot().message).toBe('Group Tabs disabled')
+
+    await store.disable('tab-resources')
+    expect(getStored()).toEqual([])
+    expect(store.getSnapshot().enabledIds).toEqual([])
+    expect(store.getSnapshot().loadedCommands['tab-resources']).toBeUndefined()
+    expect(store.getSnapshot().message).toBe('Tab Resources disabled')
+
+    await store.enable('tab-resources')
+    expect(getStored()).toEqual(['tab-resources'])
+    expect(store.getSnapshot().enabledIds).toEqual(['tab-resources'])
+    expect(store.getSnapshot().loadedCommands['tab-resources']?.title).toBe('Tab Resources')
+    expect(store.getSnapshot().message).toBe('Tab Resources enabled')
   })
 
   it('restores stored group-tabs without rewriting storage and ignores kanban-preset', async () => {

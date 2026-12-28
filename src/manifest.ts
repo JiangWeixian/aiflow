@@ -21,7 +21,12 @@ export async function getManifest(): Promise<Manifest.WebExtensionManifest> {
     background: {
       service_worker: './dist/background/index.js',
     },
-    permissions: ['tabs', 'tabGroups', 'storage'],
+    permissions: [
+      'tabs',
+      'tabGroups',
+      'storage',
+      'processes',
+    ],
     content_scripts: [
       {
         matches: ['http://*/*', 'https://*/*'],

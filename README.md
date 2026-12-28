@@ -12,7 +12,7 @@ aiflow is a Manifest V3 command-palette starter for Chrome. Its content script r
 
 ## Manage extensions
 
-The palette groups commands into **Built-in** and **On-demand** sections. **Hello World** is a built-in extension. **Group Tabs** is an on-demand extension that stays absent from the home view until you enable it. **Manage Extensions** and **Back to commands** are built-in navigation commands.
+The palette groups commands into **Built-in** and **On-demand** sections. **Hello World** is a built-in extension. **Group Tabs** and **Tab Resources** are on-demand extensions that stay absent from the home view until you enable them. **Manage Extensions** and **Back to commands** are built-in navigation commands.
 
 1. Select **Manage Extensions**, then select **Group Tabs Enable**.
 2. Select **Back to commands**, then select **Group Tabs**.
@@ -21,7 +21,7 @@ The palette groups commands into **Built-in** and **On-demand** sections. **Hell
 
 Every business extension uses the same asynchronous `load()` contract. Built-in extensions load automatically. On-demand extensions load after you enable them. The palette exposes an on-demand command only after loading and storage both succeed.
 
-`browser.storage.local` restores enabled extensions after a page refresh and synchronizes changes across already-open tabs. The `storage` permission saves only enabled extension IDs. Disabling an extension does not cancel an active tab-grouping run. **Kanban** uses fixed states and has no saved custom presets.
+`browser.storage.local` restores enabled extensions and the Group Tabs default preset after a page refresh, and synchronizes changes across already-open tabs. The `storage` permission saves extension IDs and the default preset. The `processes` permission lets the background read tab process resource usage. Disabling an extension does not cancel an active tab-grouping run. **Kanban** uses fixed states and has no saved custom presets.
 
 ## Install
 
@@ -78,6 +78,18 @@ Pinned tabs participate in grouping and Chrome unpins them. The success message 
 
 Select **Group Tabs**, then select **Kanban** to classify every tab into the built-in `To Do`, `In Progress`, or `Done` states. The preset has no custom names, saved configurations, or separate kanban page. **Topic** continues to use topic-based groups.
 
+## Configure Group Tabs
+
+Select **Group Tabs**, then select **Settings** to choose the default classification preset. The default preset is preselected when you open **Group Tabs**. Press `Enter` to run it. **Restore default** resets the preset to **Topic**.
+
+Changes save automatically under the `aiflow-group-tabs-settings` key in `browser.storage.local` and synchronize across open tabs. The fixed tab behavior shown on the settings page is informational and cannot be configured.
+
+## Inspect tab resources
+
+Enable **Tab Resources** through **Manage Extensions**, return to the home view, and select **Tab Resources**. The resource view uses Chrome's Processes API when available to show the current window's tab and renderer process counts, CPU usage, JavaScript memory, private memory, and network usage. Filter tabs by title, URL, or process ID, and use **Refresh** to collect updated metrics.
+
+Resource data belongs to renderer processes. Multiple tabs can share one process, so each tab row labels its process and any shared process ID. Summary metrics count each process once instead of adding shared values per tab.
+
 ## Add an extension
 
 Each business feature has its own module under `src/features/extensions`. Register that module with `createExtensionDefinitions` in `src/features/extensions/registry.ts`.
@@ -102,7 +114,7 @@ Run the development browser smoke test.
 corepack pnpm smoke
 ```
 
-`corepack pnpm smoke` creates a development build with an open Shadow root and loads `extension` in Chromium. The checks cover keyboard shortcuts, filtering, command results, extension enablement, refresh persistence, disabling, and re-enabling.
+`corepack pnpm smoke` creates a development build with an open Shadow root and loads `extension` in Chromium. The checks cover keyboard shortcuts, filtering, command results, extension enablement, refresh persistence, disabling, re-enabling, Group Tabs settings, and real process resource reporting.
 
 Run the native tab-grouping smoke test.
 

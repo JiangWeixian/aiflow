@@ -9,14 +9,20 @@ import * as Dialog from '@radix-ui/react-dialog'
 import { Command } from 'cmdk'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { GROUP_TABS_EXTENSION_ID } from '../../features/extensions/group-tabs'
-
+import { GroupTabsSettingsView } from '../../features/extensions/group-tabs/group-tabs-settings-view'
 import { useGroupTabs } from '../../features/extensions/group-tabs/use-group-tabs'
+import { useGroupTabsSettings } from '../../features/extensions/group-tabs/use-group-tabs-settings'
+import { TAB_RESOURCES_EXTENSION_ID } from '../../features/extensions/tab-resources'
+import { TabResourcesView } from '../../features/extensions/tab-resources/tab-resources-view'
+import { useTabResources } from '../../features/extensions/tab-resources/use-tab-resources'
 import { useExtensionRegistry } from './use-extension-registry'
 
 type PaletteView
   = | { kind: 'home' }
     | { kind: 'manage' }
     | { kind: 'group', commandId: string }
+    | { kind: 'resources' }
+    | { kind: 'group-tabs-settings' }
 
 function isGroupTabsPresetAction(command: CommandDefinition): boolean {
   return command.kind === 'action' && command.id.startsWith(`${GROUP_TABS_EXTENSION_ID}:`)
@@ -37,7 +43,28 @@ export function CommandPalette(): React.JSX.Element {
     setStatus(message)
   }, [])
   const { groupingActive, runGroupTabs, cancelGroupRun } = useGroupTabs(setCommandStatus)
+  const { state: tabResourcesState, runTabResources, cancelTabResources } = useTabResources()
+  const {
+    preset: defaultPreset,
+    message: groupTabsSettingsMessage,
+    setDefaultPreset,
+  } = useGroupTabsSettings()
   const onHello = useCallback(() => setCommandStatus('Hello from aiflow.'), [setCommandStatus])
+  const { view, search } = navigation
+
+  const navigate = useCallback((nextView: PaletteView) => {
+    setNavigation({ view: nextView, search: '' })
+  }, [])
+
+  const openGroupTabsSettings = useCallback(() => {
+    navigate({ kind: 'group-tabs-settings' })
+  }, [navigate])
+
+  const openTabResources = useCallback(() => {
+    navigate({ kind: 'resources' })
+    void runTabResources()
+  }, [navigate, runTabResources])
+
   const {
     extensionCommands,
     loadedCommands,
@@ -47,13 +74,7 @@ export function CommandPalette(): React.JSX.Element {
     toggleExtension,
     clearExtensionMessage,
     subscribeStore,
-  } = useExtensionRegistry(onHello, runGroupTabs)
-
-  const { view, search } = navigation
-
-  const navigate = useCallback((nextView: PaletteView) => {
-    setNavigation({ view: nextView, search: '' })
-  }, [])
+  } = useExtensionRegistry(onHello, runGroupTabs, openGroupTabsSettings, openTabResources)
 
   const setSearch = useCallback((nextSearch: string) => {
     setNavigation(current => (
@@ -63,11 +84,21 @@ export function CommandPalette(): React.JSX.Element {
     ))
   }, [])
 
+  const backFromResources = useCallback(() => {
+    cancelTabResources()
+    navigate({ kind: 'home' })
+  }, [cancelTabResources, navigate])
+
+  const backFromGroupSettings = useCallback(() => {
+    navigate({ kind: 'group', commandId: GROUP_TABS_EXTENSION_ID })
+  }, [navigate])
+
   const clearStatus = useCallback(() => {
+    cancelTabResources()
     statusSourceRef.current = null
     setStatus('')
     clearExtensionMessage()
-  }, [clearExtensionMessage])
+  }, [cancelTabResources, clearExtensionMessage])
 
   const handleOpenChange = useCallback((nextOpen: boolean) => {
     if (nextOpen) {
@@ -110,6 +141,22 @@ export function CommandPalette(): React.JSX.Element {
       }
     }
     setNavigation((current) => {
+      if (current.view.kind === 'group-tabs-settings') {
+        return snapshot.loadedCommands[GROUP_TABS_EXTENSION_ID]?.kind === 'group'
+          ? current
+          : {
+              view: { kind: 'home' },
+              search: '',
+            }
+      }
+      if (current.view.kind === 'resources') {
+        return snapshot.loadedCommands[TAB_RESOURCES_EXTENSION_ID]
+          ? current
+          : {
+              view: { kind: 'home' },
+              search: '',
+            }
+      }
       if (current.view.kind !== 'group')
         return current
       if (snapshot.loadedCommands[current.view.commandId]?.kind === 'group')
@@ -153,7 +200,11 @@ export function CommandPalette(): React.JSX.Element {
         onSelect={command.run}
       >
         <span>{command.title}</span>
-        <span cmdk-raycast-meta="">{command.source}</span>
+        <span cmdk-raycast-meta="">
+          {command.id === `group-tabs:${defaultPreset}`
+            ? 'Default'
+            : command.source}
+        </span>
       </Command.Item>
     )
   }
@@ -177,7 +228,11 @@ export function CommandPalette(): React.JSX.Element {
         }}
       >
         <span>{command.title}</span>
-        <span cmdk-raycast-meta="">{command.source}</span>
+        <span cmdk-raycast-meta="">
+          {command.id === `group-tabs:${defaultPreset}`
+            ? 'Default'
+            : command.source}
+        </span>
       </Command.Item>
     )
   }
@@ -234,7 +289,10 @@ export function CommandPalette(): React.JSX.Element {
     }
     case 'group': {
       const groupCommands = activeGroup?.kind === 'group'
-        ? activeGroup.commands
+        ? [...activeGroup.commands].sort((left, right) =>
+            Number(right.id === `group-tabs:${defaultPreset}`)
+            - Number(left.id === `group-tabs:${defaultPreset}`),
+          )
         : []
       builtInItems = [
         renderNavigationItem(backCommand),
@@ -247,6 +305,16 @@ export function CommandPalette(): React.JSX.Element {
         .map(renderCommandItem)
       break
     }
+    case 'resources': {
+      builtInItems = []
+      onDemandItems = []
+      break
+    }
+    case 'group-tabs-settings': {
+      builtInItems = []
+      onDemandItems = []
+      break
+    }
   }
 
   return (
@@ -257,43 +325,76 @@ export function CommandPalette(): React.JSX.Element {
           <Dialog.Content className="aiflow-dialog" aria-describedby={undefined}>
             <Dialog.Title className="aiflow-sr-only">aiflow</Dialog.Title>
             <div className="raycast">
-              <Command label="Commands">
-                <div cmdk-raycast-top-shine="" aria-hidden="true" />
-                <Command.Input
-                  aria-label="Search commands"
-                  placeholder="Search commands..."
-                  value={search}
-                  onValueChange={setSearch}
-                />
-                <hr cmdk-raycast-loader="" />
-                <Command.List aria-label="Commands">
-                  <div role="status" aria-label="Command status">
-                    <Command.Empty>No commands found.</Command.Empty>
-                  </div>
-                  {builtInItems.length > 0 && (
-                    <Command.Group heading="Built-in">
-                      {builtInItems}
-                    </Command.Group>
-                  )}
-                  {onDemandItems.length > 0 && (
-                    <Command.Group heading="On-demand">
-                      {onDemandItems}
-                    </Command.Group>
-                  )}
-                </Command.List>
-                <p className="aiflow-result" role="status" aria-label="Command result">
-                  {status}
-                </p>
-                <div cmdk-raycast-footer="">
-                  <span cmdk-raycast-meta="">Commands</span>
-                  <div className="aiflow-shortcuts" role="group" aria-label="Keyboard shortcuts">
-                    <kbd>esc</kbd>
-                    <kbd>↑</kbd>
-                    <kbd>↓</kbd>
-                    <kbd>↵</kbd>
-                  </div>
-                </div>
-              </Command>
+              <div cmdk-raycast-top-shine="" aria-hidden="true" />
+              {activeView.kind === 'resources'
+                ? (
+                    <Command label="Tab Resources">
+                      <TabResourcesView
+                        state={tabResourcesState}
+                        onRefresh={runTabResources}
+                        onBack={backFromResources}
+                      />
+                    </Command>
+                  )
+                : activeView.kind === 'group-tabs-settings'
+                  ? (
+                      <Command label="Group Tabs Settings">
+                        <GroupTabsSettingsView
+                          preset={defaultPreset}
+                          message={groupTabsSettingsMessage}
+                          onPresetChange={setDefaultPreset}
+                          onBack={backFromGroupSettings}
+                        />
+                      </Command>
+                    )
+                  : (
+                      <Command
+                        label="Commands"
+                        defaultValue={activeView.kind === 'group'
+                          ? defaultPreset === 'kanban'
+                            ? 'Kanban'
+                            : 'Topic'
+                          : undefined}
+                        key={activeView.kind === 'group'
+                          ? `group:${defaultPreset}`
+                          : activeView.kind}
+                      >
+                        <Command.Input
+                          aria-label="Search commands"
+                          placeholder="Search commands..."
+                          value={search}
+                          onValueChange={setSearch}
+                        />
+                        <hr cmdk-raycast-loader="" />
+                        <Command.List aria-label="Commands">
+                          <div role="status" aria-label="Command status">
+                            <Command.Empty>No commands found.</Command.Empty>
+                          </div>
+                          {builtInItems.length > 0 && (
+                            <Command.Group heading="Built-in">
+                              {builtInItems}
+                            </Command.Group>
+                          )}
+                          {onDemandItems.length > 0 && (
+                            <Command.Group heading="On-demand">
+                              {onDemandItems}
+                            </Command.Group>
+                          )}
+                        </Command.List>
+                        <p className="aiflow-result" role="status" aria-label="Command result">
+                          {status}
+                        </p>
+                        <div cmdk-raycast-footer="">
+                          <span cmdk-raycast-meta="">Commands</span>
+                          <div className="aiflow-shortcuts" role="group" aria-label="Keyboard shortcuts">
+                            <kbd>esc</kbd>
+                            <kbd>↑</kbd>
+                            <kbd>↓</kbd>
+                            <kbd>↵</kbd>
+                          </div>
+                        </div>
+                      </Command>
+                    )}
             </div>
           </Dialog.Content>
         </Dialog.Portal>

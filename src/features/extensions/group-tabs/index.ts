@@ -5,6 +5,7 @@ export const GROUP_TABS_EXTENSION_ID = 'group-tabs'
 
 export function createGroupTabsExtension(
   runGroupTabs: (preset?: GroupingPreset) => void,
+  openGroupTabsSettings: () => void,
 ): ExtensionDefinition {
   return {
     id: GROUP_TABS_EXTENSION_ID,
@@ -29,6 +30,13 @@ export function createGroupTabsExtension(
           title: 'Kanban',
           source: 'on-demand',
           run: () => runGroupTabs('kanban'),
+        },
+        {
+          kind: 'action',
+          id: 'group-tabs:settings',
+          title: 'Settings',
+          source: 'on-demand',
+          run: openGroupTabsSettings,
         },
       ],
     }),
