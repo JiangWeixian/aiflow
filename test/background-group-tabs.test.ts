@@ -1,4 +1,4 @@
-import type { Runtime } from 'webextension-polyfill'
+import type { Runtime, TabGroups, Tabs } from 'webextension-polyfill'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import browser from 'webextension-polyfill'
@@ -35,6 +35,33 @@ type Availability = 'available' | 'downloadable' | 'downloading' | 'unavailable'
 
 const runId = 'run-1'
 
+type TestTab = Tabs.Tab & { id: number, windowId: number, groupId: number }
+
+function makeTab(id: number, title: string, url: string, pinned: boolean): TestTab {
+  return {
+    id,
+    windowId: 7,
+    title,
+    url,
+    pinned,
+    groupId: -1,
+    index: id - 1,
+    highlighted: false,
+    active: false,
+    incognito: false,
+  }
+}
+
+function makeGroup(id: number, title = ''): TabGroups.TabGroup {
+  return {
+    id,
+    title,
+    windowId: 7,
+    collapsed: false,
+    color: 'grey',
+  }
+}
+
 const listener = vi.mocked(browser.runtime.onMessage.addListener).mock.calls[0]?.[0] as
   | ((message: unknown, sender: Runtime.MessageSender) => unknown)
   | undefined
@@ -43,31 +70,22 @@ function installBrowser() {
   const state = {
     nextGroupId: 20,
     tabs: [
-      {
-        id: 1,
-        windowId: 7,
-        title: 'Docs',
-        url: 'https://docs.test',
-        pinned: true,
-        groupId: -1,
-      },
-      {
-        id: 2,
-        windowId: 7,
-        title: 'Recipe',
-        url: 'https://recipe.test',
-        pinned: false,
-        groupId: -1,
-      },
+      makeTab(1, 'Docs', 'https://docs.test', true),
+      makeTab(2, 'Recipe', 'https://recipe.test', false),
     ],
-    groups: [] as Array<{ id: number, title: string, windowId: number }>,
+    groups: [] as TabGroups.TabGroup[],
   }
-  vi.mocked(browser.windows.getCurrent).mockResolvedValue({ id: 7 } as never)
+  vi.mocked(browser.windows.getCurrent).mockResolvedValue({
+    id: 7,
+    focused: true,
+    incognito: false,
+    alwaysOnTop: false,
+  })
   vi.mocked(browser.tabs.query).mockImplementation(async ({ windowId }) =>
-    state.tabs.filter(tab => windowId === undefined || tab.windowId === windowId).map(tab => ({ ...tab })) as never,
+    state.tabs.filter(tab => windowId === undefined || tab.windowId === windowId).map(tab => ({ ...tab })),
   )
   vi.mocked(browser.tabGroups.query).mockImplementation(async ({ windowId }) =>
-    state.groups.filter(group => windowId === undefined || group.windowId === windowId).map(group => ({ ...group })) as never,
+    state.groups.filter(group => windowId === undefined || group.windowId === windowId).map(group => ({ ...group })),
   )
   vi.mocked(browser.tabs.group).mockImplementation(async (options) => {
     const tabIds = Array.isArray(options.tabIds)
@@ -76,7 +94,7 @@ function installBrowser() {
     let groupId = options.groupId
     if (groupId === undefined) {
       groupId = state.nextGroupId++
-      state.groups.push({ id: groupId, title: '', windowId: 7 })
+      state.groups.push(makeGroup(groupId))
     }
     for (const tab of state.tabs) {
       if (tabIds.includes(tab.id)) {
@@ -91,7 +109,7 @@ function installBrowser() {
     if (!group)
       throw new Error('Unknown group')
     Object.assign(group, properties)
-    return group as never
+    return group
   })
   return state
 }
@@ -201,7 +219,7 @@ describe('background group tabs', () => {
     await expect(runBackgroundGroupTabs(7, runId)).rejects.toMatchObject({ name: 'AbortError' })
 
     expect(session.destroy).toHaveBeenCalledOnce()
-    expect(state.groups).toEqual([
+    expect(state.groups.map(({ id, title, windowId }) => ({ id, title, windowId }))).toEqual([
       { id: 20, title: 'All tabs', windowId: 7 },
     ])
     expect(state.tabs.map(tab => tab.groupId)).toEqual([20, 20])
@@ -213,7 +231,7 @@ describe('background group tabs', () => {
     if (!listener)
       throw new Error('Missing background listener')
     const send = (message: unknown) => listener(message, {
-      tab: { windowId: 7 } as never,
+      tab: makeTab(99, 'Command', 'https://command.test', false),
     })
 
     await expect(send({ type: 'background-availability' })).resolves.toBe('available')
@@ -232,7 +250,7 @@ describe('background group tabs', () => {
     if (!listener)
       throw new Error('Missing background listener')
     const send = (message: unknown) => listener(message, {
-      tab: { windowId: 7 } as never,
+      tab: makeTab(99, 'Command', 'https://command.test', false),
     })
 
     await expect(send({ type: 'background-group-tabs', runId, preset: 'kanban' })).resolves.toEqual({
@@ -240,7 +258,7 @@ describe('background group tabs', () => {
       tabCount: 2,
       unpinnedCount: 1,
     })
-    expect(state.groups).toEqual([
+    expect(state.groups.map(({ id, title, windowId }) => ({ id, title, windowId }))).toEqual([
       { id: 20, title: 'To Do', windowId: 7 },
     ])
     expect(session.prompt).toHaveBeenCalledWith(
