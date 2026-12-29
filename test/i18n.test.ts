@@ -152,6 +152,8 @@ describe('localized store behavior in zh-CN', () => {
       popOutCurrentTab: vi.fn(),
       dockBackMiniWindow: vi.fn(),
       dockAllMiniWindows: vi.fn(),
+      runTabAction: vi.fn(),
+      openSmartClose: vi.fn(),
     })
     const store = createExtensionStore(definitions, storage)
 

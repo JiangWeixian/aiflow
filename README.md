@@ -45,13 +45,14 @@ aiflow is a Manifest V3 Chrome extension that injects a keyboard-driven command 
 
 ### On-demand extensions
 
-Built-in commands load automatically. **Group Tabs**, **Tab Resources**, and **Window Management** remain hidden from the home view until enabled in **Manage Extensions**.
+Built-in commands load automatically. **Group Tabs**, **Tab Resources**, **Window Management**, and **Tab Actions** remain hidden from the home view until enabled in **Manage Extensions**.
 
-1. Select **Manage Extensions**, then enable **Group Tabs**, **Tab Resources**, or **Window Management**.
+1. Select **Manage Extensions**, then enable **Group Tabs**, **Tab Resources**, **Window Management**, or **Tab Actions**.
 2. Select **Back to commands** to return to the home list.
 3. Open **Group Tabs** to run **Topic** (inferred topic groups), **Kanban** (`To Do`, `In Progress`, `Done`), or **Settings** (choose the default preselected preset).
 4. Open **Tab Resources** to inspect per-tab and deduplicated per-process memory, JavaScript heap, CPU, and network metrics, filter by title/URL/PID, and refresh on demand.
 5. Open **Window Management** to pop the current live tab out into a side mini window without reloading, create as many side mini windows as needed, and dock one or all mini windows back to the main window.
+6. Open **Tab Actions** to run deterministic tab commands (close current/other/right/duplicate tabs, discard inactive tabs) or **Smart Close Tabs (AI)** with dry-run preview and Sonner toast notifications while AI runs in the background.
 
 ### Localization
 
@@ -63,7 +64,7 @@ Persistent extension settings live in `chrome.storage.local` and synchronize acr
 
 | Option | Type | Default | Example | Description |
 | --- | --- | --- | --- | --- |
-| `aiflow-enabled-extensions` | `('group-tabs' \| 'tab-resources' \| 'window-management')[]` | `[]` | `["group-tabs", "window-management"]` | Enabled on-demand extension IDs parsed by `parseEnabledExtensionIds` in `src/features/extensions/registry.ts`. |
+| `aiflow-enabled-extensions` | `('group-tabs' \| 'tab-resources' \| 'window-management' \| 'tab-actions')[]` | `[]` | `["group-tabs", "tab-actions"]` | Enabled on-demand extension IDs parsed by `parseEnabledExtensionIds` in `src/features/extensions/registry.ts`. |
 | `aiflow-group-tabs-settings` | `{ defaultPreset: 'topics' \| 'kanban' }` | `{ defaultPreset: 'topics' }` | `{ "defaultPreset": "kanban" }` | Default Group Tabs preset parsed by `parseDefaultPreset` in `src/features/extensions/group-tabs/settings-store.ts`. |
 | `aiflow-window-management-state` (`storage.session`) | `ManagedMiniWindow[]` | `[]` | `[]` | Active popped-out mini windows and saved main-window bounds parsed by `parseManagedMiniWindows` in `src/features/extensions/window-management/types.ts`. |
 

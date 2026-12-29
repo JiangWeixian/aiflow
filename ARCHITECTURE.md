@@ -22,12 +22,14 @@ aiflow is a self-contained Manifest V3 Chrome extension built with React 19, Typ
 | `src/i18n/messages.ts` | Authoritative typed message catalog (`enMessages`, `zhCNMessages`), compile-time `MessageParams<K>`, and Chrome `_locales` builder. |
 | `src/i18n/index.ts` | Locale resolution (`chrome.i18n.getUILanguage()` -> `navigator.language` -> `en`), `t()` interpolation, and locale-aware `formatTime()`. |
 | `src/features/extensions/types.ts` | Shared contracts for `ExtensionDefinition`, `CommandDefinition`, and `ExtensionSource`. |
-| `src/features/extensions/registry.ts` | Registers business extensions (`hello-world`, `group-tabs`, `tab-resources`, `window-management`) and parses stored enabled IDs. |
+| `src/features/extensions/registry.ts` | Registers business extensions (`hello-world`, `group-tabs`, `tab-resources`, `window-management`, `tab-actions`) and parses stored enabled IDs. |
 | `src/features/extensions/store.ts` | Serialized async extension store handling built-in loading, on-demand enable/disable, storage reconciliation, and status messages. |
 | `src/features/extensions/hello-world/` | Built-in starter extension. |
 | `src/features/extensions/group-tabs/` | On-demand extension definition, `LanguageModel` prompt/schema helpers, strict plan validation, content execution controller, and persisted settings store + view. |
 | `src/features/extensions/tab-resources/` | On-demand extension definition, payload validation/deduplication (`types.ts`), request hook (`use-tab-resources.ts`), and resource dashboard view (`tab-resources-view.tsx`). |
 | `src/features/extensions/window-management/` | On-demand extension group (`Pop Out Current Tab`, `Dock Back to Main Window`, `Dock All Mini Windows`), pure side-by-side/cascade layout math (`types.ts`), and action hook (`use-window-management.ts`). |
+| `src/features/extensions/tab-actions/` | On-demand extension group (deterministic close/discard commands + `Smart Close Tabs (AI)`), JSON Schema AI selector (`smart-close-model.ts`, `smart-close-controller.ts`), Sonner notification hook (`use-tab-actions.ts`), and preview view (`smart-close-view.tsx`). |
+| `src/background/tab-actions.ts` | Deterministic tab close/discard execution, stale-safe selected-tab closing, and cancellable background Smart Close AI fallback. |
 | `src/background/main.ts` | Service worker runtime message dispatcher (`list-tabs`, `apply-groups`, `background-availability`, `background-group-tabs`, `cancel-background-group-tabs`, `tab-resources`, `window-pop-out`, `window-dock-back`, `window-dock-all`) and `windows.onRemoved` hook. |
 | `src/background/window-management.ts` | Serialized multi-mini-window lifecycle service using `chrome.windows`, `chrome.tabs`, and `chrome.storage.session` (`aiflow-window-management-state`). |
 | `src/background/group-tabs.ts` | Lists window tabs, checks background `LanguageModel` availability, runs cancellable background grouping, and delegates mutation to `apply-groups.ts`. |

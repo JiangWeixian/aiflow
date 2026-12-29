@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from 'vitest'
 import {
   createExtensionDefinitions,
   parseEnabledExtensionIds,
+  TAB_ACTIONS_EXTENSION_ID,
   TAB_RESOURCES_EXTENSION_ID,
   WINDOW_MANAGEMENT_EXTENSION_ID,
 } from '../src/features/extensions/registry'
@@ -30,6 +31,8 @@ function createActions() {
     popOutCurrentTab: vi.fn(),
     dockBackMiniWindow: vi.fn(),
     dockAllMiniWindows: vi.fn(),
+    runTabAction: vi.fn(),
+    openSmartClose: vi.fn(),
   }
 }
 
@@ -69,31 +72,37 @@ function createExtraOnDemandExtension(id = 'extra-extension', title = 'Extra Ext
 }
 
 describe('extension registry', () => {
-  it('registers the Hello World built-in and Group Tabs, Tab Resources, and Window Management on-demand business extensions', () => {
+  it('registers the Hello World built-in and Group Tabs, Tab Resources, Window Management, and Tab Actions on-demand business extensions', () => {
     const definitions = createExtensionDefinitions(createActions())
 
     expect(TAB_RESOURCES_EXTENSION_ID).toBe('tab-resources')
     expect(WINDOW_MANAGEMENT_EXTENSION_ID).toBe('window-management')
+    expect(TAB_ACTIONS_EXTENSION_ID).toBe('tab-actions')
     expect(Object.keys(definitions)).toEqual([
       'hello-world',
       'group-tabs',
       'tab-resources',
       'window-management',
+      'tab-actions',
     ])
     expect(definitions['hello-world'].source).toBe('built-in')
     expect(definitions['group-tabs'].source).toBe('on-demand')
     expect(definitions['tab-resources'].source).toBe('on-demand')
     expect(definitions['window-management'].source).toBe('on-demand')
+    expect(definitions['tab-actions'].source).toBe('on-demand')
     expect(definitions['tab-resources'].title).toBe('Tab Resources')
     expect(definitions['window-management'].title).toBe('Window Management')
+    expect(definitions['tab-actions'].title).toBe('Tab Actions')
     expect('run' in definitions['hello-world']).toBe(false)
     expect('run' in definitions['group-tabs']).toBe(false)
     expect('run' in definitions['tab-resources']).toBe(false)
     expect('run' in definitions['window-management']).toBe(false)
+    expect('run' in definitions['tab-actions']).toBe(false)
     expect(typeof definitions['hello-world'].load).toBe('function')
     expect(typeof definitions['group-tabs'].load).toBe('function')
     expect(typeof definitions['tab-resources'].load).toBe('function')
     expect(typeof definitions['window-management'].load).toBe('function')
+    expect(typeof definitions['tab-actions'].load).toBe('function')
   })
 
   it('loads Hello World, Group Tabs presets, and Tab Resources through the common async contract', async () => {
@@ -160,20 +169,46 @@ describe('extension registry', () => {
     expect(actions.popOutCurrentTab).toHaveBeenCalledOnce()
     expect(actions.dockBackMiniWindow).toHaveBeenCalledOnce()
     expect(actions.dockAllMiniWindows).toHaveBeenCalledOnce()
+
+    const tabActionsCommand = await definitions['tab-actions'].load()
+    expect(tabActionsCommand.kind).toBe('group')
+    if (tabActionsCommand.kind !== 'group')
+      throw new Error('Expected command group')
+    expect(tabActionsCommand.id).toBe('tab-actions')
+    expect(tabActionsCommand.title).toBe('Tab Actions')
+    expect(tabActionsCommand.commands.map(command => command.title)).toEqual([
+      'Smart Close Tabs (AI)',
+      'Close Current Tab',
+      'Close Other Tabs',
+      'Close Tabs to Right',
+      'Close Duplicate Tabs',
+      'Discard Inactive Tabs',
+    ])
+    tabActionsCommand.commands[0].run()
+    tabActionsCommand.commands[4].run()
+    expect(actions.openSmartClose).toHaveBeenCalledOnce()
+    expect(actions.runTabAction).toHaveBeenCalledWith('close-duplicates')
   })
 
-  it('accepts group-tabs, tab-resources, and window-management as persisted extension IDs and ignores legacy kanban-preset', () => {
+  it('accepts group-tabs, tab-resources, window-management, and tab-actions as persisted extension IDs and ignores legacy kanban-preset', () => {
     expect(parseEnabledExtensionIds([
       'group-tabs',
       'tab-resources',
       'window-management',
+      'tab-actions',
       'group-tabs',
       'tab-resources',
       'window-management',
+      'tab-actions',
       'kanban-preset',
       'hello-world',
       'unknown',
-    ])).toEqual(['group-tabs', 'tab-resources', 'window-management'])
+    ])).toEqual([
+      'group-tabs',
+      'tab-resources',
+      'window-management',
+      'tab-actions',
+    ])
     expect(parseEnabledExtensionIds(['kanban-preset'])).toEqual([])
     expect(parseEnabledExtensionIds('group-tabs')).toEqual([])
     expect(parseEnabledExtensionIds('tab-resources')).toEqual([])

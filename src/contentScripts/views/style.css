@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "sonner/dist/styles.css";
 
 @layer base {
   *,
@@ -24,31 +25,26 @@
     --tw-ring-offset-shadow: 0 0 #0000;
     --tw-content: "";
   }
+
+  button:not(:disabled) {
+    cursor: pointer;
+  }
 }
 
 :host {
   all: initial;
   font-size: 1rem;
   --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
-  --cmdk-shadow: 0 16px 70px rgb(0 0 0 / 20%);
+  --cmdk-shadow: 0 16px 70px rgb(0 0 0 / 28%);
   --page-top: 15vh;
-  --layer-portal: 2147483647;
-  --transition-fast: 150ms;
-  --bg: var(--gray1);
-  --gray1: hsl(0 0% 8.5%);
   --gray2: hsl(0 0% 11%);
   --gray3: hsl(0 0% 13.6%);
   --gray4: hsl(0 0% 15.8%);
-  --gray5: hsl(0 0% 17.9%);
   --gray6: hsl(0 0% 20.5%);
-  --gray7: hsl(0 0% 24.3%);
   --gray8: hsl(0 0% 31.2%);
   --gray9: hsl(0 0% 43.9%);
-  --gray10: hsl(0 0% 49.4%);
   --gray11: hsl(0 0% 62.8%);
   --gray12: hsl(0 0% 93%);
-  --grayA3: hsl(0 0% 100% / 5.6%);
-  --grayA11: hsl(0 0% 100% / 59.2%);
   --blue9: hsl(206 100% 60%);
 }
 
@@ -58,42 +54,4 @@
   box-sizing: border-box;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-}
-
-@keyframes loading {
-  0% { opacity: 0; transform: translateX(0); }
-  50% { opacity: 1; transform: translateX(100%); }
-  100% { opacity: 0; transform: translateX(0); }
-}
-
-@keyframes shine {
-  to { background-position: 200% center; opacity: 0; }
-}
-
-@keyframes border {
-  to { box-shadow: 0 0 0 1px var(--gray6); }
-}
-
-@keyframes showTopShine {
-  to { opacity: 1; }
-}
-
-@keyframes dialogIn {
-  from { opacity: 0; transform: scale(0.96); }
-  to { opacity: 1; transform: scale(1); }
-}
-
-@keyframes dialogOut {
-  from { opacity: 1; transform: scale(1); }
-  to { opacity: 0; transform: scale(0.96); }
-}
-
-@keyframes overlayIn {
-  from { opacity: 0; }
-  to { opacity: 1; }
-}
-
-@keyframes overlayOut {
-  from { opacity: 1; }
-  to { opacity: 0; }
 }

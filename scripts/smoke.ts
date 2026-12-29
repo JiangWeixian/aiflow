@@ -475,6 +475,71 @@ async function verifyExtensionLifecycle(page: Page, host: Locator, shortcut: str
   )
   await backToCommands()
   console.log('PASS Window Management pops out the live tab into a side popup window and docks it back')
+
+  await openManage()
+  await option(/^Tab Actions Enable/).waitFor({ state: 'visible' })
+  await select('Tab Actions')
+  await option(/^Tab Actions Disable/).waitFor({ state: 'visible' })
+  assert.deepEqual(
+    await readEnabledExtensionIds(worker),
+    [
+      'group-tabs',
+      'tab-resources',
+      'window-management',
+      'tab-actions',
+    ],
+  )
+  await backToCommands()
+
+  const duplicatePage = await page.context().newPage()
+  await duplicatePage.goto(page.url())
+  await page.bringToFront()
+  await select('Tab Actions')
+  await option(/^Smart Close Tabs/).waitFor({ state: 'visible' })
+  await option(/^Close Duplicate Tabs/).waitFor({ state: 'visible' })
+  await select('Close Duplicate Tabs')
+  await resultStatus.getByText('Closed 1 tab.', { exact: true }).waitFor({ state: 'visible' })
+
+  const toastItem = host.locator('[data-sonner-toast]').filter({ hasText: 'Closed 1 tab.' })
+  await toastItem.waitFor({ state: 'visible' })
+  const toastBg = await toastItem.evaluate(el => getComputedStyle(el).backgroundColor)
+  assert.equal(toastBg, 'rgb(24, 24, 27)', 'Sonner toast should be styled inside Shadow DOM')
+
+  await select('Smart Close Tabs')
+  const smartClosePanel = dialog.locator('[data-view="smart-close"]')
+  await smartClosePanel.getByRole('heading', { name: 'Smart Close Tabs', exact: true }).waitFor({ state: 'visible' })
+  const smartCloseChrome = await smartClosePanel.evaluate((panel) => {
+    const root = panel.closest('[cmdk-root]')
+    const form = panel.firstElementChild
+    const icon = form?.querySelector('svg')
+    const inputEl = form?.querySelector('input')
+    const footer = panel.querySelector('footer')
+    if (!root || !form || !icon || !inputEl || !footer)
+      throw new Error('Could not measure Smart Close chrome')
+    const rootRect = root.getBoundingClientRect()
+    const iconRect = icon.getBoundingClientRect()
+    const inputRect = inputEl.getBoundingClientRect()
+    const footerRect = footer.getBoundingClientRect()
+    const rootStyle = getComputedStyle(root)
+    return {
+      iconCenterY: iconRect.top + iconRect.height / 2,
+      inputCenterY: inputRect.top + inputRect.height / 2,
+      rootInnerBottom: rootRect.bottom - Number.parseFloat(rootStyle.borderBottomWidth),
+      footerBottom: footerRect.bottom,
+    }
+  })
+  assert.ok(
+    Math.abs(smartCloseChrome.iconCenterY - smartCloseChrome.inputCenterY) <= 1,
+    'Smart Close sparkle icon should vertically align with the intent input',
+  )
+  assert.ok(
+    Math.abs(smartCloseChrome.rootInnerBottom - smartCloseChrome.footerBottom) <= 1,
+    'Smart Close footer should sit flush with the dialog bottom',
+  )
+  await smartClosePanel.getByRole('button', { name: 'Back to Tab Actions', exact: true }).click()
+  await option(/^Smart Close Tabs/).waitFor({ state: 'visible' })
+  await backToCommands()
+  console.log('PASS Tab Actions closes duplicate tabs, renders styled Sonner toasts in Shadow DOM, and opens Smart Close')
 }
 
 async function verifyProductionHost(page: Page, host: Locator, shortcut: string) {

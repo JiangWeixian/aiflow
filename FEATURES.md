@@ -12,6 +12,7 @@ This document expands the product scope in [PRODUCT.md](PRODUCT.md) into user-vi
 | Group Tabs Settings | Choose and persist the default classification preset for Group Tabs. | Current | `src/features/extensions/group-tabs/group-tabs-settings-view.tsx`, `test/group-tabs-settings.test.ts` |
 | Tab Resources | Inspect current-window tab and renderer-process memory, JS heap, CPU, and network usage. | Current | `src/features/extensions/tab-resources/`, `test/tab-resources.test.ts` |
 | Window Management | Pop live tabs into unlimited side mini windows and dock one or all back to the main window. | Current | `src/features/extensions/window-management/`, `src/background/window-management.ts`, `test/window-management.test.ts` |
+| Tab Actions | Run instant tab cleanup commands or AI Smart Close with dry-run preview and Sonner toast notifications. | Current | `src/features/extensions/tab-actions/`, `src/background/tab-actions.ts`, `test/tab-actions.test.ts` |
 | Localization (`en` / `zh-CN`) | Use the extension in English or Simplified Chinese based on browser language while keeping bilingual command search. | Current | `src/i18n/`, `test/i18n.test.ts`, `scripts/smoke.ts` |
 | Immersive Webpage Translation | Translate webpage paragraphs inline in bilingual view using Chrome Built-in AI. | Open | Candidate under discussion; not yet accepted into product scope |
 
@@ -256,6 +257,46 @@ Let users detach one or more live webpages into side mini windows so they can br
 - [ ] Popping out multiple tabs creates multiple independent mini windows without replacing earlier ones.
 - [ ] Docking back from either the mini window or main window returns the tab and restores original main-window bounds after the last mini window docks back.
 - [ ] Docking all mini windows returns all open mini windows in one action.
+
+## Feature: Tab Actions
+
+### Purpose
+
+Combine instant deterministic tab cleanup operations with a safe, preview-first local AI selector for closing tabs by natural-language intent.
+
+### Entry Points
+
+- Enable **Tab Actions** (`标签页操作`) in **Manage Extensions**, return to the home view, and select **Tab Actions**.
+
+### User Actions
+
+| Action | Expected Behavior |
+| --- | --- |
+| Run **Close Current Tab** / **Close Other Tabs** / **Close Tabs to Right** / **Close Duplicate Tabs** | Executes immediately via Chrome's tabs API (batch actions skip pinned tabs; duplicate closing preserves active/pinned copies) and reports the result in the status bar and a Sonner toast. |
+| Run **Discard Inactive Tabs** | Discards inactive, unpinned, non-audible tabs to free memory without closing them, reporting the discarded count. |
+| Open **Smart Close Tabs (AI)** and analyze an intent or preset | Runs local `LanguageModel` analysis (with background fallback when policy-blocked) while displaying a Sonner loading toast. Users can press `Escape` to keep browsing while analysis continues. |
+| Click **Review** on the ready Sonner toast | Reopens the palette directly to the Smart Close candidate checklist with AI reasons preserved. Nothing closes automatically. |
+| Toggle checkboxes and click **Close N selected** | Closes only checked, still-open, non-pinned, non-active tabs and confirms with a Sonner success toast. |
+
+### States
+
+| State | Expected Behavior |
+| --- | --- |
+| Analyzing (in-view or minimized) | Shows progress inside the view and in a Sonner loading toast; pressing `Escape` keeps analysis alive in the background. Clicking **Cancel** aborts analysis and dismisses the toast. |
+| Ready (candidates found) | Lists candidate tabs with titles, URLs, AI reasons, checkboxes, select-all toggle, and protected pinned/active count. If the view is closed or hidden, Sonner updates the toast with a **Review** button. |
+| Empty / No matches | Shows `No tabs matched your close criteria.` without closing any tabs. |
+| Error / AI unavailable | Shows the error inside the view and in a Sonner error toast while keeping deterministic Tab Actions usable. |
+
+### Out of Scope
+
+- Closing tabs automatically from AI output without explicit user confirmation.
+- OS-level `chrome.notifications` alerts across desktop apps.
+
+### Acceptance Checks
+
+- [ ] Deterministic commands skip pinned tabs on batch close and show styled Sonner toasts inside Shadow DOM.
+- [ ] Smart Close never marks pinned or active tabs as closable candidates, even if the model outputs their IDs.
+- [ ] Pressing `Escape` during analysis keeps the Sonner loading toast visible and updates it with a **Review** action when finished.
 
 ## Feature: Localization (`en` / `zh-CN`)
 

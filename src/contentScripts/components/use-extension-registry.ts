@@ -1,7 +1,8 @@
 import type { Storage } from 'webextension-polyfill'
 import type { GroupingPreset } from '../../features/extensions/group-tabs/types'
-
 import type { ExtensionStorage, ExtensionStoreState } from '../../features/extensions/store'
+
+import type { DeterministicTabAction } from '../../features/extensions/tab-actions/types'
 import type { CommandDefinition, ExtensionDefinition } from '../../features/extensions/types'
 
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react'
@@ -27,6 +28,8 @@ export function useExtensionRegistry(
   popOutCurrentTab: () => void,
   dockBackMiniWindow: () => void,
   dockAllMiniWindows: () => void,
+  runTabAction: (action: DeterministicTabAction) => void,
+  openSmartClose: () => void,
 ) {
   const definitions = useMemo(
     () => createExtensionDefinitions({
@@ -37,6 +40,8 @@ export function useExtensionRegistry(
       popOutCurrentTab,
       dockBackMiniWindow,
       dockAllMiniWindows,
+      runTabAction,
+      openSmartClose,
     }),
     [
       onHello,
@@ -46,6 +51,8 @@ export function useExtensionRegistry(
       popOutCurrentTab,
       dockBackMiniWindow,
       dockAllMiniWindows,
+      runTabAction,
+      openSmartClose,
     ],
   )
   const store = useMemo(

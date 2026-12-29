@@ -1,12 +1,18 @@
 import type { GroupingPreset } from './group-tabs/types'
+import type { DeterministicTabAction } from './tab-actions/types'
 import type { ExtensionDefinition } from './types'
 
 import { createGroupTabsExtension, GROUP_TABS_EXTENSION_ID } from './group-tabs'
 import { createHelloWorldExtension, HELLO_WORLD_EXTENSION_ID } from './hello-world'
+import { createTabActionsExtension, TAB_ACTIONS_EXTENSION_ID } from './tab-actions'
 import { createTabResourcesExtension, TAB_RESOURCES_EXTENSION_ID } from './tab-resources'
 import { createWindowManagementExtension, WINDOW_MANAGEMENT_EXTENSION_ID } from './window-management'
 
-export { TAB_RESOURCES_EXTENSION_ID, WINDOW_MANAGEMENT_EXTENSION_ID }
+export {
+  TAB_ACTIONS_EXTENSION_ID,
+  TAB_RESOURCES_EXTENSION_ID,
+  WINDOW_MANAGEMENT_EXTENSION_ID,
+}
 
 export const EXTENSION_STORAGE_KEY = 'aiflow-enabled-extensions'
 
@@ -15,10 +21,12 @@ export type BusinessExtensionId
     | typeof GROUP_TABS_EXTENSION_ID
     | typeof TAB_RESOURCES_EXTENSION_ID
     | typeof WINDOW_MANAGEMENT_EXTENSION_ID
+    | typeof TAB_ACTIONS_EXTENSION_ID
 export type OnDemandExtensionId
   = | typeof GROUP_TABS_EXTENSION_ID
     | typeof TAB_RESOURCES_EXTENSION_ID
     | typeof WINDOW_MANAGEMENT_EXTENSION_ID
+    | typeof TAB_ACTIONS_EXTENSION_ID
 
 export interface ExtensionActions {
   onHello: () => void
@@ -28,12 +36,15 @@ export interface ExtensionActions {
   popOutCurrentTab: () => void
   dockBackMiniWindow: () => void
   dockAllMiniWindows: () => void
+  runTabAction: (action: DeterministicTabAction) => void
+  openSmartClose: () => void
 }
 
 const ON_DEMAND_EXTENSION_IDS = new Set<string>([
   GROUP_TABS_EXTENSION_ID,
   TAB_RESOURCES_EXTENSION_ID,
   WINDOW_MANAGEMENT_EXTENSION_ID,
+  TAB_ACTIONS_EXTENSION_ID,
 ])
 
 export function createExtensionDefinitions(
@@ -47,6 +58,10 @@ export function createExtensionDefinitions(
       popOutCurrentTab: actions.popOutCurrentTab,
       dockBackMiniWindow: actions.dockBackMiniWindow,
       dockAllMiniWindows: actions.dockAllMiniWindows,
+    }),
+    [TAB_ACTIONS_EXTENSION_ID]: createTabActionsExtension({
+      runDeterministicAction: actions.runTabAction,
+      openSmartClose: actions.openSmartClose,
     }),
   }
 }

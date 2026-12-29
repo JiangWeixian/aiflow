@@ -18,7 +18,8 @@ function formatOptionalBytes(value: number | undefined): string {
     : formatBytes(value)
 }
 
-const shortcutKeyClassName = 'min-w-5 rounded bg-[var(--gray4)] px-1 py-0.5 text-center text-[11px] text-[var(--gray12)]'
+const shortcutKeyClassName = 'inline-flex min-h-5 min-w-5 shrink-0 items-center justify-center rounded border border-[var(--gray6)] bg-[var(--gray3)] px-1.5 text-[11px] font-medium leading-none text-[var(--gray11)]'
+const backButtonClassName = 'inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-[var(--gray6)] bg-[var(--gray2)] text-[var(--gray11)] transition-[transform,background-color,color] duration-150 hover:bg-[var(--gray4)] hover:text-[var(--gray12)] active:scale-[0.97] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--blue9)] motion-reduce:transform-none'
 
 function TabResourceRow({ usage }: { usage: TabResourceUsage }) {
   const label = usage.title.trim() || usage.url.trim() || t('tabFallbackLabel', { id: usage.tabId })
@@ -113,7 +114,16 @@ export function TabResourcesView({ state, onRefresh, onBack }: TabResourcesViewP
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto text-[var(--gray12)]" data-view="tab-resources">
-      <div className="flex shrink-0 items-center gap-3 rounded-t-[11px] border-b border-[var(--gray6)] px-5 has-[:focus-visible]:outline-2 has-[:focus-visible]:-outline-offset-2 has-[:focus-visible]:outline-[var(--blue9)]">
+      <div className="flex min-h-12 shrink-0 items-center gap-2.5 rounded-t-[11px] border-b border-[var(--gray6)] px-4 has-[input:focus-visible]:outline-2 has-[input:focus-visible]:-outline-offset-2 has-[input:focus-visible]:outline-[var(--blue9)]">
+        <button
+          className={backButtonClassName}
+          type="button"
+          aria-label={t('backToCommands')}
+          title={t('backToCommands')}
+          onClick={onBack}
+        >
+          <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6" /></svg>
+        </button>
         <svg className="pointer-events-none h-4 w-4 shrink-0 text-[var(--gray9)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
           <circle cx="11" cy="11" r="7" />
           <path d="m20 20-4-4" />
@@ -129,23 +139,14 @@ export function TabResourcesView({ state, onRefresh, onBack }: TabResourcesViewP
         />
       </div>
 
-      <header className="flex flex-wrap items-start justify-between gap-5 p-5">
+      <header className="flex flex-wrap items-start justify-between gap-5 px-5 pt-4 pb-4">
         <div className="min-w-0 flex-1 basis-48">
-          <button
-            className="-ml-2 inline-flex h-8 w-8 items-center justify-center rounded-md text-[var(--gray11)] hover:bg-[var(--gray4)] hover:text-[var(--gray12)] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--blue9)]"
-            type="button"
-            aria-label={t('backToCommands')}
-            title={t('backToCommands')}
-            onClick={onBack}
-          >
-            <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6" /></svg>
-          </button>
-          <span className="mb-1.5 mt-3 block text-[11px] font-semibold uppercase tracking-wider text-[var(--gray9)]">{t('extName')}</span>
-          <h1 className="text-xl font-semibold leading-tight">{t('tabResourcesHeading')}</h1>
+          <span className="mb-1.5 block text-[11px] font-semibold uppercase tracking-wider text-[var(--gray9)]">{t('extName')}</span>
+          <h1 className="text-xl font-semibold leading-tight tracking-[-0.015em]">{t('tabResourcesHeading')}</h1>
           <p className="mt-1.5 text-[13px] text-[var(--gray11)]">{subtitle}</p>
         </div>
         <button
-          className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-[var(--gray6)] bg-[var(--gray2)] transition-transform duration-150 hover:bg-[var(--gray4)] active:scale-95 disabled:cursor-default disabled:text-[var(--gray9)] disabled:transform-none motion-reduce:transform-none"
+          className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-[var(--gray6)] bg-[var(--gray2)] transition-[transform,background-color] duration-150 hover:bg-[var(--gray4)] active:scale-[0.97] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--blue9)] disabled:cursor-default disabled:text-[var(--gray9)] disabled:transform-none motion-reduce:transform-none"
           type="button"
           aria-label={refreshLabel}
           aria-busy={refreshing || loading}
@@ -153,7 +154,20 @@ export function TabResourcesView({ state, onRefresh, onBack }: TabResourcesViewP
           onClick={onRefresh}
           disabled={loading || refreshing}
         >
-          <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20 11a8.1 8.1 0 0 0-15.5-2M4 4v5h5M4 13a8.1 8.1 0 0 0 15.5 2M20 20v-5h-5" /></svg>
+          <svg
+            className={`h-3.5 w-3.5 ${refreshing || loading
+              ? 'animate-spin motion-reduce:animate-none'
+              : ''}`}
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M20 11a8.1 8.1 0 0 0-15.5-2M4 4v5h5M4 13a8.1 8.1 0 0 0 15.5 2M20 20v-5h-5" />
+          </svg>
           <span className="sr-only">{refreshLabel}</span>
         </button>
       </header>

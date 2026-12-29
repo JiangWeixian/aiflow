@@ -3,6 +3,7 @@ import type { Runtime } from 'webextension-polyfill'
 import type { GroupingPreset } from '../features/extensions/group-tabs/types'
 import browser from 'webextension-polyfill'
 import { assertValidGroupPlan } from '../features/extensions/group-tabs/validate'
+import { isDeterministicTabAction } from '../features/extensions/tab-actions/types'
 
 import { applyGroupPlan } from './apply-groups'
 import {
@@ -11,6 +12,13 @@ import {
   listWindowTabs,
   runBackgroundGroupTabs,
 } from './group-tabs'
+import {
+  cancelBackgroundSmartClose,
+  closeSelectedSmartTabs,
+  listTabActionsWindowSnapshot,
+  runBackgroundSmartClose,
+  runDeterministicTabAction,
+} from './tab-actions'
 import { collectTabResources } from './tab-resources'
 import {
   dockAllMiniWindows,
@@ -60,6 +68,32 @@ async function applyGroupsFromMessage(message: Record<string, unknown>) {
   return applyGroupPlan(windowId, expectedTabIds, plan)
 }
 
+async function runTabActionFromMessage(message: Record<string, unknown>, sender: Runtime.MessageSender) {
+  if (!isDeterministicTabAction(message.action)) {
+    throw new Error('Unknown tab action')
+  }
+  return runDeterministicTabAction(message.action, sender.tab?.windowId, sender.tab?.id)
+}
+
+async function closeSelectedTabsFromMessage(message: Record<string, unknown>, sender: Runtime.MessageSender) {
+  const { windowId, tabIds } = message
+  if (typeof windowId !== 'number' || !Number.isInteger(windowId)) {
+    throw new TypeError('tab-actions-close-selected requires an integer windowId')
+  }
+  if (!Array.isArray(tabIds) || tabIds.some(id => typeof id !== 'number' || !Number.isInteger(id))) {
+    throw new Error('tab-actions-close-selected requires integer tabIds')
+  }
+  return closeSelectedSmartTabs(windowId, tabIds, sender.tab?.id)
+}
+
+async function backgroundSmartCloseFromMessage(message: Record<string, unknown>, sender: Runtime.MessageSender) {
+  const runId = requireRunId(message.runId)
+  if (typeof message.instruction !== 'string' || message.instruction.trim().length === 0) {
+    throw new Error('Smart close requires a non-empty instruction')
+  }
+  return runBackgroundSmartClose(sender.tab?.windowId, sender.tab?.id, runId, message.instruction)
+}
+
 browser.runtime.onMessage.addListener((message: unknown, sender: Runtime.MessageSender) => {
   if (!isRecord(message))
     return undefined
@@ -83,6 +117,16 @@ browser.runtime.onMessage.addListener((message: unknown, sender: Runtime.Message
       return dockBackMiniWindow(sender.tab?.id, sender.tab?.windowId)
     case 'window-dock-all':
       return dockAllMiniWindows()
+    case 'tab-actions-run':
+      return runTabActionFromMessage(message, sender)
+    case 'tab-actions-list-tabs':
+      return listTabActionsWindowSnapshot(sender.tab?.windowId, sender.tab?.id)
+    case 'tab-actions-close-selected':
+      return closeSelectedTabsFromMessage(message, sender)
+    case 'tab-actions-smart-close-background':
+      return backgroundSmartCloseFromMessage(message, sender)
+    case 'tab-actions-smart-close-cancel':
+      return cancelBackgroundSmartClose(requireRunId(message.runId))
     default:
       return undefined
   }
