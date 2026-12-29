@@ -596,7 +596,7 @@ async function main() {
       await commandPage.setViewportSize({ width, height })
       const dimensions = await commandPage.evaluate(`(() => {
         const root = document.querySelector('#aiflow')?.shadowRoot?.querySelector('[cmdk-root]')
-        const result = root?.querySelector('.aiflow-result')
+        const result = root?.querySelector('[aria-label="Command result"]')
         const footer = root?.querySelector('[cmdk-raycast-footer]')
         if (!root || !result || !footer) throw new Error('Could not measure the populated dialog')
         return {

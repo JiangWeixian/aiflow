@@ -24,6 +24,17 @@ type PaletteView
     | { kind: 'resources' }
     | { kind: 'group-tabs-settings' }
 
+const commandRootClassName = 'relative flex max-h-[calc(100vh-var(--page-top)-1rem)] w-full max-w-[40rem] flex-col overflow-hidden rounded-xl border border-[var(--gray6)] bg-[#18181b] p-0 text-[1em] text-[var(--gray12)] shadow-[var(--cmdk-shadow)] outline-none [font-family:var(--font-sans)]'
+const commandGroupClassName = 'mt-2 first:mt-0 [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1 [&_[cmdk-group-heading]]:text-xs [&_[cmdk-group-heading]]:font-normal [&_[cmdk-group-heading]]:text-[var(--gray11)]'
+const commandItemClassName = 'group mt-1 flex min-h-10 flex-wrap items-center gap-x-2 gap-y-1 rounded-lg px-2 py-1.5 text-sm leading-snug text-[var(--gray12)] cursor-pointer outline-none transition-colors duration-150 first:mt-2 data-[selected=true]:bg-[var(--gray4)] data-[disabled=true]:cursor-not-allowed data-[disabled=true]:text-[var(--gray8)]'
+const commandInputClassName = 'h-12 w-full shrink-0 rounded-t-[11px] border-0 bg-transparent px-4 text-base text-[var(--gray12)] placeholder:text-[var(--gray9)] focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-[var(--blue9)]'
+const commandListClassName = 'max-h-[min(20.625rem,45vh)] min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pt-1 pb-3 transition-[height] duration-100 [scroll-padding-block-end:2.5rem]'
+const resultClassName = 'max-h-[30vh] w-full flex-none overflow-y-auto whitespace-pre-wrap break-words border-t border-[var(--gray6)] bg-[var(--gray2)] px-4 py-2 text-sm leading-normal text-[var(--gray12)] empty:border-0 empty:p-0'
+const footerClassName = 'flex min-h-10 w-full shrink-0 flex-wrap items-center gap-2 border-t border-[var(--gray6)] bg-[var(--gray2)] px-4 py-2 text-[var(--gray12)]'
+const commandMetaClassName = 'ml-auto max-w-full min-w-0 break-words text-[0.8125em] text-[var(--gray12)]'
+const footerMetaClassName = 'max-w-full min-w-0 break-words text-xs text-[var(--gray11)]'
+const shortcutKeyClassName = 'inline-flex min-h-5 min-w-5 shrink-0 items-center justify-center rounded bg-[var(--gray3)] px-1 text-xs leading-tight text-[var(--gray12)]'
+
 function isGroupTabsPresetAction(command: CommandDefinition): boolean {
   return command.kind === 'action' && command.id.startsWith(`${GROUP_TABS_EXTENSION_ID}:`)
 }
@@ -195,12 +206,13 @@ export function CommandPalette(): React.JSX.Element {
     return (
       <Command.Item
         key={command.id}
+        className={commandItemClassName}
         value={command.title}
         disabled={Boolean(command.disabled)}
         onSelect={command.run}
       >
         <span>{command.title}</span>
-        <span cmdk-raycast-meta="">
+        <span className={commandMetaClassName} cmdk-raycast-meta="">
           {command.id === `group-tabs:${defaultPreset}`
             ? 'Default'
             : command.source}
@@ -215,6 +227,7 @@ export function CommandPalette(): React.JSX.Element {
     return (
       <Command.Item
         key={command.id}
+        className={commandItemClassName}
         value={command.title}
         disabled={disabled}
         onSelect={() => {
@@ -228,7 +241,7 @@ export function CommandPalette(): React.JSX.Element {
         }}
       >
         <span>{command.title}</span>
-        <span cmdk-raycast-meta="">
+        <span className={commandMetaClassName} cmdk-raycast-meta="">
           {command.id === `group-tabs:${defaultPreset}`
             ? 'Default'
             : command.source}
@@ -250,6 +263,7 @@ export function CommandPalette(): React.JSX.Element {
     return (
       <Command.Item
         key={extension.id}
+        className={commandItemClassName}
         value={extension.title}
         keywords={['enable', 'disable']}
         disabled={loading}
@@ -259,7 +273,7 @@ export function CommandPalette(): React.JSX.Element {
         }}
       >
         <span>{`${extension.title} ${actionLabel}`}</span>
-        <span cmdk-raycast-meta="">{meta}</span>
+        <span className={commandMetaClassName} cmdk-raycast-meta="">{meta}</span>
       </Command.Item>
     )
   }
@@ -321,14 +335,13 @@ export function CommandPalette(): React.JSX.Element {
     <>
       <Dialog.Root open={open} onOpenChange={handleOpenChange}>
         <Dialog.Portal container={portalContainer}>
-          <Dialog.Overlay className="aiflow-overlay" />
-          <Dialog.Content className="aiflow-dialog" aria-describedby={undefined}>
-            <Dialog.Title className="aiflow-sr-only">aiflow</Dialog.Title>
-            <div className="raycast">
-              <div cmdk-raycast-top-shine="" aria-hidden="true" />
+          <Dialog.Overlay className="pointer-events-auto fixed inset-0 z-0 bg-black/25 backdrop-blur-[2px]" />
+          <Dialog.Content className="pointer-events-auto fixed top-[15vh] left-1/2 z-[1] w-[min(40rem,calc(100vw-2rem))] max-h-[calc(100vh-var(--page-top)-1rem)] -translate-x-1/2 outline-none" aria-describedby={undefined}>
+            <Dialog.Title className="sr-only">aiflow</Dialog.Title>
+            <>
               {activeView.kind === 'resources'
                 ? (
-                    <Command label="Tab Resources">
+                    <Command className={commandRootClassName} label="Tab Resources">
                       <TabResourcesView
                         state={tabResourcesState}
                         onRefresh={runTabResources}
@@ -338,7 +351,7 @@ export function CommandPalette(): React.JSX.Element {
                   )
                 : activeView.kind === 'group-tabs-settings'
                   ? (
-                      <Command label="Group Tabs Settings">
+                      <Command className={commandRootClassName} label="Group Tabs Settings">
                         <GroupTabsSettingsView
                           preset={defaultPreset}
                           message={groupTabsSettingsMessage}
@@ -349,6 +362,7 @@ export function CommandPalette(): React.JSX.Element {
                     )
                   : (
                       <Command
+                        className={commandRootClassName}
                         label="Commands"
                         defaultValue={activeView.kind === 'group'
                           ? defaultPreset === 'kanban'
@@ -360,46 +374,47 @@ export function CommandPalette(): React.JSX.Element {
                           : activeView.kind}
                       >
                         <Command.Input
+                          className={commandInputClassName}
                           aria-label="Search commands"
                           placeholder="Search commands..."
                           value={search}
                           onValueChange={setSearch}
                         />
-                        <hr cmdk-raycast-loader="" />
-                        <Command.List aria-label="Commands">
+                        <hr className="m-0 block h-px w-full shrink-0 border-0 bg-[var(--gray6)]" cmdk-raycast-loader="" />
+                        <Command.List className={commandListClassName} aria-label="Commands">
                           <div role="status" aria-label="Command status">
-                            <Command.Empty>No commands found.</Command.Empty>
+                            <Command.Empty className="flex min-h-16 items-center justify-center px-2 py-3 text-sm text-[var(--gray11)]">No commands found.</Command.Empty>
                           </div>
                           {builtInItems.length > 0 && (
-                            <Command.Group heading="Built-in">
+                            <Command.Group className={commandGroupClassName} heading="Built-in">
                               {builtInItems}
                             </Command.Group>
                           )}
                           {onDemandItems.length > 0 && (
-                            <Command.Group heading="On-demand">
+                            <Command.Group className={commandGroupClassName} heading="On-demand">
                               {onDemandItems}
                             </Command.Group>
                           )}
                         </Command.List>
-                        <p className="aiflow-result" role="status" aria-label="Command result">
+                        <p className={resultClassName} role="status" aria-label="Command result">
                           {status}
                         </p>
-                        <div cmdk-raycast-footer="">
-                          <span cmdk-raycast-meta="">Commands</span>
-                          <div className="aiflow-shortcuts" role="group" aria-label="Keyboard shortcuts">
-                            <kbd>esc</kbd>
-                            <kbd>↑</kbd>
-                            <kbd>↓</kbd>
-                            <kbd>↵</kbd>
+                        <div className={footerClassName} cmdk-raycast-footer="">
+                          <span className={footerMetaClassName} cmdk-raycast-meta="">Commands</span>
+                          <div className="ml-auto flex max-w-full flex-wrap items-center gap-1" role="group" aria-label="Keyboard shortcuts">
+                            <kbd className={shortcutKeyClassName}>esc</kbd>
+                            <kbd className={shortcutKeyClassName}>↑</kbd>
+                            <kbd className={shortcutKeyClassName}>↓</kbd>
+                            <kbd className={shortcutKeyClassName}>↵</kbd>
                           </div>
                         </div>
                       </Command>
                     )}
-            </div>
+            </>
           </Dialog.Content>
         </Dialog.Portal>
       </Dialog.Root>
-      <div className="aiflow-portal dark" ref={setPortalContainer} />
+      <div className="pointer-events-none fixed inset-0 isolate z-[2147483647]" ref={setPortalContainer} />
     </>
   )
 }

@@ -133,18 +133,18 @@ async function verifyExtensionLifecycle(page: Page, host: Locator, shortcut: str
   ]) {
     await page.setViewportSize({ width, height })
     const dimensions = await host.evaluate((element) => {
-      const rootElement = element.shadowRoot?.querySelector('.aiflow-dialog [cmdk-root]')
+      const rootElement = element.shadowRoot?.querySelector('[role="dialog"] [cmdk-root]')
       if (!rootElement)
         throw new Error('Could not measure the command root')
       const rootRect = rootElement.getBoundingClientRect()
       const escapeKey = rootElement.querySelector('kbd')
       if (!escapeKey)
         throw new Error('Could not measure the Escape keycap')
-      const resultElement = rootElement.querySelector('.aiflow-result')
+      const resultElement = rootElement.querySelector('[aria-label="Command result"]')
       if (!resultElement)
         throw new Error('Could not measure the command result')
       const contentOverflow = Array.from(rootElement.querySelectorAll(
-        '[cmdk-item], [cmdk-item] > span, [cmdk-input], [cmdk-raycast-footer], [cmdk-raycast-footer] *, .aiflow-result',
+        '[cmdk-item], [cmdk-item] > span, [cmdk-input], [cmdk-raycast-footer], [cmdk-raycast-footer] *, [aria-label="Command result"]',
       )).some((content) => {
         const rect = content.getBoundingClientRect()
         if (rect.width === 0 && rect.height === 0)
@@ -240,14 +240,29 @@ async function verifyExtensionLifecycle(page: Page, host: Locator, shortcut: str
   await dialog.getByRole('radio', { name: /^Kanban/ }).check()
   await dialog.getByText('Kanban will be used for new runs', { exact: true }).waitFor({ state: 'visible' })
   assert.equal(await readDefaultPreset(worker), 'kanban')
-  const settingsFooter = dialog.locator('.settings-footer')
+  const settingsFooter = dialog.locator('footer').filter({ hasText: 'Changes save automatically' })
   await settingsFooter.scrollIntoViewIfNeeded()
-  const settingsFooterBox = await settingsFooter.boundingBox()
-  const settingsRootBox = await dialog.locator('[cmdk-root]').boundingBox()
+  const settingsChrome = await settingsFooter.evaluate((footer) => {
+    const root = footer.closest('[cmdk-root]')
+    if (!root)
+      throw new Error('Could not find command root for settings footer')
+    const rootRect = root.getBoundingClientRect()
+    const footerRect = footer.getBoundingClientRect()
+    const rootStyle = getComputedStyle(root)
+    const footerStyle = getComputedStyle(footer)
+    return {
+      rootInnerBottom: rootRect.bottom - Number.parseFloat(rootStyle.borderBottomWidth),
+      rootPaddingBottom: Number.parseFloat(rootStyle.paddingBottom),
+      footerBottom: footerRect.bottom,
+      footerBorderTopWidth: Number.parseFloat(footerStyle.borderTopWidth),
+    }
+  })
+  assert.equal(settingsChrome.rootPaddingBottom, 0, 'The settings dialog root should have no bottom padding')
   assert.ok(
-    settingsFooterBox && settingsRootBox && settingsFooterBox.y + settingsFooterBox.height <= settingsRootBox.y + settingsRootBox.height + 1,
-    'The settings footer should be reachable by scrolling',
+    Math.abs(settingsChrome.rootInnerBottom - settingsChrome.footerBottom) <= 1,
+    `The settings footer should sit flush with the dialog bottom (got gap ${settingsChrome.rootInnerBottom - settingsChrome.footerBottom}px)`,
   )
+  assert.ok(settingsChrome.footerBorderTopWidth > 0, 'The settings footer should render its top border')
   await dialog.getByRole('button', { name: 'Back to Group Tabs', exact: true }).click()
   const kanbanOption = option(/^Kanban/)
   await kanbanOption.waitFor({ state: 'visible' })
@@ -278,14 +293,14 @@ async function verifyExtensionLifecycle(page: Page, host: Locator, shortcut: str
   assert.deepEqual(await readEnabledExtensionIds(worker), ['group-tabs', 'tab-resources'])
   await backToCommands()
   await select('Tab Resources')
-  const resourcePanel = dialog.locator('.tab-resources-panel')
+  const resourcePanel = dialog.locator('[data-view="tab-resources"]')
   await resourcePanel.getByRole('heading', { name: 'Tab resources', exact: true }).waitFor({ state: 'visible' })
   assert.equal(
-    await resourcePanel.locator(':scope > *').first().getAttribute('class'),
-    'resource-filter-wrap',
+    await resourcePanel.locator(':scope > *').first().getByRole('searchbox', { name: 'Filter tabs or process IDs' }).count(),
+    1,
     'The tab filter should be the first element in the resource view',
   )
-  await resourcePanel.locator('.resource-tab-row').first().waitFor({ state: 'visible', timeout: 15_000 })
+  await resourcePanel.locator('article').first().waitFor({ state: 'visible', timeout: 15_000 })
   const resourceReport = await resourcePanel.textContent()
   assert.match(resourceReport ?? '', /Private memory/)
   assert.match(resourceReport ?? '', /PID/)
@@ -296,28 +311,65 @@ async function verifyExtensionLifecycle(page: Page, host: Locator, shortcut: str
   await resourceFilter.fill('no-matching-tab-or-process')
   await resourcePanel.getByText('No tabs or processes match this filter.').waitFor({ state: 'visible' })
   await resourceFilter.fill('')
-  await resourcePanel.locator('.resource-tab-row').first().waitFor({ state: 'visible' })
+  await resourcePanel.locator('article').first().waitFor({ state: 'visible' })
   await resourcePanel.getByRole('button', { name: 'Refresh', exact: true }).click()
   await resourcePanel.getByRole('button', { name: 'Refresh', exact: true }).waitFor({ state: 'visible', timeout: 15_000 })
-  await resourcePanel.locator('.resource-tab-row').first().waitFor({ state: 'visible' })
+  await resourcePanel.locator('article').first().waitFor({ state: 'visible' })
 
   assert.equal(
     await resourcePanel.evaluate(panel => getComputedStyle(panel).color),
     'rgb(237, 237, 237)',
     'The resource panel should use the light foreground token',
   )
+  const resourceAlignment = await resourcePanel.evaluate((panel) => {
+    const root = panel.closest('[cmdk-root]')
+    const filterRow = panel.firstElementChild
+    const icon = filterRow?.querySelector('svg')
+    const search = filterRow?.querySelector('input[type="search"]')
+    const summary = panel.querySelector('[aria-label="Resource summary"]')
+    const footer = panel.querySelector('footer')
+    if (!root || !filterRow || !icon || !search || !summary || !footer)
+      throw new Error('Could not measure resource search alignment and footer chrome')
+    const rootRect = root.getBoundingClientRect()
+    const iconRect = icon.getBoundingClientRect()
+    const searchRect = search.getBoundingClientRect()
+    const footerRect = footer.getBoundingClientRect()
+    const rootStyle = getComputedStyle(root)
+    return {
+      iconCenterY: iconRect.top + iconRect.height / 2,
+      searchCenterY: searchRect.top + searchRect.height / 2,
+      filterBorderBottomWidth: Number.parseFloat(getComputedStyle(filterRow).borderBottomWidth),
+      summaryBorderTopWidth: Number.parseFloat(getComputedStyle(summary).borderTopWidth),
+      rootPaddingBottom: Number.parseFloat(rootStyle.paddingBottom),
+      rootInnerBottom: rootRect.bottom - Number.parseFloat(rootStyle.borderBottomWidth),
+      footerBottom: footerRect.bottom,
+      footerBorderTopWidth: Number.parseFloat(getComputedStyle(footer).borderTopWidth),
+    }
+  })
+  assert.ok(
+    Math.abs(resourceAlignment.iconCenterY - resourceAlignment.searchCenterY) <= 1,
+    `The search icon should vertically align with the search input (icon=${resourceAlignment.iconCenterY}, input=${resourceAlignment.searchCenterY})`,
+  )
+  assert.ok(resourceAlignment.filterBorderBottomWidth > 0, 'The resource search bar should render its bottom border')
+  assert.ok(resourceAlignment.summaryBorderTopWidth > 0, 'The resource summary card should render its border')
+  assert.equal(resourceAlignment.rootPaddingBottom, 0, 'The resource dialog root should have no bottom padding')
+  assert.ok(
+    Math.abs(resourceAlignment.rootInnerBottom - resourceAlignment.footerBottom) <= 1,
+    `The resource footer should sit flush with the dialog bottom (got gap ${resourceAlignment.rootInnerBottom - resourceAlignment.footerBottom}px)`,
+  )
+  assert.ok(resourceAlignment.footerBorderTopWidth > 0, 'The resource footer should render its top border')
   await page.evaluate('document.documentElement.style.fontSize = "200%"')
   for (const [width, height] of [
     [320, 667],
     [2_560, 800],
   ]) {
     await page.setViewportSize({ width, height })
-    await resourcePanel.locator('.resource-footer').scrollIntoViewIfNeeded()
+    await resourcePanel.locator('footer').scrollIntoViewIfNeeded()
     const dimensions = await resourcePanel.evaluate((panel) => {
       const root = panel.closest('[cmdk-root]')
-      const back = panel.querySelector('.resource-back')
-      const refresh = panel.querySelector('.resource-refresh')
-      const footer = panel.querySelector('.resource-footer')
+      const back = panel.querySelector('[aria-label="Back to commands"]')
+      const refresh = panel.querySelector('[aria-label="Refresh"], [aria-label="Refreshing…"]')
+      const footer = panel.querySelector('footer')
       if (!root || !back || !refresh || !footer)
         throw new Error('Could not measure the resource panel')
       const rootRect = root.getBoundingClientRect()
@@ -325,7 +377,7 @@ async function verifyExtensionLifecycle(page: Page, host: Locator, shortcut: str
       const refreshRect = refresh.getBoundingClientRect()
       const footerRect = footer.getBoundingClientRect()
       const contentOverflow = Array.from(root.querySelectorAll(
-        '.resource-summary strong, .resource-tab-name, .resource-tab-private, .resource-metrics, .resource-footer-note, .resource-host',
+        '[aria-label="Resource summary"] strong, article span[title], article > div:nth-child(2), article > div:last-child, footer > span',
       )).some((element) => {
         const rect = element.getBoundingClientRect()
         return rect.width > 0 && (rect.left < rootRect.left - 1 || rect.right > rootRect.right + 1)
@@ -453,6 +505,27 @@ async function main() {
       await page.keyboard.press(shortcut)
       await dialog.waitFor({ state: 'visible' })
       console.log('PASS Command+J or Control+J opens the dialog')
+
+      const homeChrome = await dialog.locator('[cmdk-raycast-footer]').evaluate((footer) => {
+        const root = footer.closest('[cmdk-root]')
+        if (!root)
+          throw new Error('Could not find command root for home footer')
+        const rootRect = root.getBoundingClientRect()
+        const footerRect = footer.getBoundingClientRect()
+        const rootStyle = getComputedStyle(root)
+        return {
+          rootPaddingBottom: Number.parseFloat(rootStyle.paddingBottom),
+          rootInnerBottom: rootRect.bottom - Number.parseFloat(rootStyle.borderBottomWidth),
+          footerBottom: footerRect.bottom,
+          footerBorderTopWidth: Number.parseFloat(getComputedStyle(footer).borderTopWidth),
+        }
+      })
+      assert.equal(homeChrome.rootPaddingBottom, 0, 'The home dialog root should have no bottom padding')
+      assert.ok(
+        Math.abs(homeChrome.rootInnerBottom - homeChrome.footerBottom) <= 1,
+        `The home footer should sit flush with the dialog bottom (got gap ${homeChrome.rootInnerBottom - homeChrome.footerBottom}px)`,
+      )
+      assert.ok(homeChrome.footerBorderTopWidth > 0, 'The home footer should render its top border')
 
       assert.equal(await emptyStatus.count(), 1, 'The named empty status should be mounted when the dialog opens')
       assert.equal(await resultStatus.count(), 1, 'The named result status should be mounted when the dialog opens')
