@@ -1,106 +1,106 @@
 # pal
 
-pal is a Manifest V3 command-palette starter for Chrome. Its content script renders a React palette in Shadow DOM on HTTP and HTTPS pages.
+[![License](https://img.shields.io/badge/license-MIT-green?style=flat-square)](LICENSE)
+[![Node](https://img.shields.io/badge/node-%3E%3D22.22.1-339933?style=flat-square&logo=nodedotjs)](package.json)
+[![pnpm](https://img.shields.io/badge/pnpm-12.31.0-f69220?style=flat-square&logo=pnpm)](package.json)
+[![Chrome MV3](https://img.shields.io/badge/manifest-V3-4285f4?style=flat-square&logo=googlechrome)](src/manifest.ts)
 
-## Use the palette
+pal is a Manifest V3 Chrome extension that injects a keyboard-driven command palette into HTTP and HTTPS pages for local tab grouping, tab resource inspection, window management, and on-demand extensions.
 
-- Press `Command+J` on macOS or `Control+J` on other platforms to open or close the palette.
-- Type in the search field to filter commands.
-- Use the arrow keys to navigate commands. Press `Enter` to select one.
-- Press `Escape` to close the palette.
-- Select **Hello World** to show `Hello from pal.` in the palette.
+## Requirements
 
-## Install
+- Chrome or Chromium with Manifest V3 support (on-device tab grouping requires Chrome's built-in `LanguageModel` API; tab resource metrics require `chrome.processes`).
+- Node.js `>=22.22.1` (from `package.json`).
+- Corepack with `pnpm@12.31.0` (from `package.json`).
 
-Use these tool versions:
+## Quick Start
 
-- Node 22.22.1 or newer.
-- Corepack 0.37.0 or a compatible newer release.
-- pnpm 12.31.0 through Corepack. The `packageManager` field in `package.json` selects this version.
+1. Install dependencies and Chromium for browser smoke tests:
 
-1. Install the project dependencies.
+   ```sh
+   corepack pnpm install
+   corepack pnpm exec playwright install chromium
+   ```
 
-	```sh
-	corepack pnpm install
-	```
+2. Build the unpacked extension into `extension/`:
 
-2. Install Chromium for the browser smoke test.
+   ```sh
+   corepack pnpm build
+   ```
 
-	```sh
-	corepack pnpm exec playwright install chromium
-	```
+3. Load `extension/` in Chrome:
+   - Open `chrome://extensions`.
+   - Enable **Developer mode**.
+   - Click **Load unpacked** and select `extension/`.
+   - Open or reload any `http://` or `https://` page and press `Command+J` (macOS) or `Control+J` (other platforms).
 
-## Build the extension
+## Usage
 
-Create a development build in `extension`. Run this command again after source changes.
+### Command palette
 
-```sh
-corepack pnpm dev
-```
+- Press `Command+J` on macOS or `Control+J` on other platforms to toggle the palette.
+- Type to filter commands. On Chinese (`zh-CN`) browser locales, commands render in Chinese while keeping English search keywords.
+- Use `ArrowUp` and `ArrowDown` to move selection, `Enter` to run, and `Escape` to close.
+- Run **Hello World** to display a greeting in the result bar.
 
-Create a production build in `extension`.
+### On-demand extensions
 
-```sh
-corepack pnpm build
-```
+Built-in commands load automatically. **Group Tabs**, **Tab Resources**, **Window Management**, and **Tab Actions** remain hidden from the home view until enabled in **Manage Extensions**.
 
-The production build contains `manifest.json`, `assets/icon-512.png`, `dist/contentScripts/index.global.js`, and `dist/contentScripts/style.css` under `extension`.
+1. Select **Manage Extensions**, then enable **Group Tabs**, **Tab Resources**, **Window Management**, or **Tab Actions**.
+2. Select **Back to commands** to return to the home list.
+3. Open **Group Tabs** to run **Topic** (inferred topic groups), **Kanban** (`To Do`, `In Progress`, `Done`), or **Settings** (choose the default preselected preset).
+4. Open **Tab Resources** to inspect per-tab and deduplicated per-process memory, JavaScript heap, CPU, and network metrics, filter by title/URL/PID, and refresh on demand.
+5. Open **Window Management** to pop the current live tab out into a side mini window without reloading, create as many side mini windows as needed, and dock one or all mini windows back to the main window.
+6. Open **Tab Actions** to run deterministic tab commands (close current/other/right/duplicate tabs, discard inactive tabs) or **Smart Close Tabs (AI)** with dry-run preview and Sonner toast notifications while AI runs in the background.
 
-## Load the extension in Chrome
+### Localization
 
-1. Build the extension.
-2. Open `chrome://extensions`.
-3. Enable **Developer mode**.
-4. Click **Load unpacked**.
-5. Select the repository's `extension` directory.
-6. Open or reload an HTTP or HTTPS page, then press `Command+J` or `Control+J`.
+The palette, views, status messages, and extension manifest follow Chrome's UI language automatically. Supported locales are `en` (default) and `zh-CN` (matched from any `zh*` browser language tag).
 
-## Add a command
+## Configuration
 
-Add a `CommandDefinition` object to the `commands` array in `src/contentScripts/components/command-palette.tsx`. Each command has a unique `id`, a visible `title`, and a `run` callback.
+Persistent extension settings live in `chrome.storage.local` and synchronize across open tabs.
 
-```tsx
-const commands: CommandDefinition[] = [
-	{
-		id: 'hello-world',
-		title: 'Hello World',
-		run: () => setResult('Hello from pal.'),
-	},
-	{
-		id: 'example',
-		title: 'Example',
-		run: () => setResult('Example result.'),
-	},
-]
-```
+| Option | Type | Default | Example | Description |
+| --- | --- | --- | --- | --- |
+| `pal-enabled-extensions` | `('group-tabs' \| 'tab-resources' \| 'window-management' \| 'tab-actions')[]` | `[]` | `["group-tabs", "tab-actions"]` | Enabled on-demand extension IDs parsed by `parseEnabledExtensionIds` in `src/features/extensions/registry.ts`. |
+| `pal-group-tabs-settings` | `{ defaultPreset: 'topics' \| 'kanban' }` | `{ defaultPreset: 'topics' }` | `{ "defaultPreset": "kanban" }` | Default Group Tabs preset parsed by `parseDefaultPreset` in `src/features/extensions/group-tabs/settings-store.ts`. |
+| `pal-window-management-state` (`storage.session`) | `ManagedMiniWindow[]` | `[]` | `[]` | Active popped-out mini windows and saved main-window bounds parsed by `parseManagedMiniWindows` in `src/features/extensions/window-management/types.ts`. |
 
-## Verify the starter
+## Development
 
-Run the static checks and unit test.
+Build and verification commands from `package.json`:
 
 ```sh
-corepack pnpm typecheck
-corepack pnpm lint
-corepack pnpm test
+corepack pnpm dev               # Development build (open Shadow DOM) in extension/
+corepack pnpm build             # Production build (closed Shadow DOM) in extension/
+corepack pnpm typecheck         # TypeScript typecheck
+corepack pnpm lint              # ESLint (@antfu/eslint-config + eslint-plugin-chrome-extensions)
+corepack pnpm test              # Vitest unit tests
+corepack pnpm smoke             # Dev build + Chromium smoke (en-US, zh-CN, settings, resources)
+corepack pnpm smoke:tabs        # Dev build + Chromium native tab-grouping smoke
+corepack pnpm smoke:production  # Production build + closed Shadow DOM verification
 ```
 
-Run the development browser smoke test.
+After running `corepack pnpm smoke` or `corepack pnpm smoke:tabs`, run `corepack pnpm build` or `corepack pnpm smoke:production` to leave production artifacts in `extension/`.
 
-```sh
-corepack pnpm smoke
-```
+### Dependency constraints
 
-`corepack pnpm smoke` creates a development build with an open Shadow root, loads `extension` in Chromium, and runs 11 browser checks.
+- TypeScript stays at `6.0.3` to match the ESLint TypeScript plugins in `@antfu/eslint-config`.
+- `@types/node` stays on `22.x` to match the `>=22.22.1` Node engine.
 
-Run the production browser smoke test.
+## Documentation
 
-```sh
-corepack pnpm smoke:production
-```
+- [Product](PRODUCT.md) — product intent, scope boundaries, user flows, and open questions.
+- [Features](FEATURES.md) — user-visible behavior, states, and acceptance checks.
+- [Architecture](ARCHITECTURE.md) — system boundaries, module map, data flows, and extension points.
+- [Changelog](CHANGELOG.md) — release history.
 
-`corepack pnpm smoke:production` creates a production build in `extension`, loads it in Chromium, and verifies that the `#pal` host uses a closed Shadow root. Run `corepack pnpm build` or `corepack pnpm smoke:production` after `corepack pnpm smoke` when you need production files in `extension`.
+## License
 
-## Dependency version constraints
+[MIT](LICENSE)
 
-- TypeScript stays at 6.0.3 because `typescript-eslint` 8.77.0 does not support TypeScript 7.
-- `@types/node` stays on the 22.x release line because later major versions do not match the Node 22 runtime.
+---
+
+Built with love 🐱

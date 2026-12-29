@@ -1,26 +1,204 @@
-import * as Dialog from '@radix-ui/react-dialog'
-import { Command } from 'cmdk'
-import { useEffect, useState } from 'react'
-
 import type React from 'react'
+import type {
+  ActionCommandDefinition,
+  CommandDefinition,
+  ExtensionDefinition,
+  ExtensionSource,
+} from '../../features/extensions/types'
+import * as Dialog from '@radix-ui/react-dialog'
 
-export interface CommandDefinition {
-  id: string
-  title: string
-  run: () => void
+import { Command } from 'cmdk'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { Toaster } from 'sonner'
+import { GROUP_TABS_EXTENSION_ID } from '../../features/extensions/group-tabs'
+import { GroupTabsSettingsView } from '../../features/extensions/group-tabs/group-tabs-settings-view'
+import { useGroupTabs } from '../../features/extensions/group-tabs/use-group-tabs'
+import { useGroupTabsSettings } from '../../features/extensions/group-tabs/use-group-tabs-settings'
+import { TAB_ACTIONS_EXTENSION_ID } from '../../features/extensions/tab-actions'
+import { SmartCloseView } from '../../features/extensions/tab-actions/smart-close-view'
+import { useTabActions } from '../../features/extensions/tab-actions/use-tab-actions'
+import { TAB_RESOURCES_EXTENSION_ID } from '../../features/extensions/tab-resources'
+import { TabResourcesView } from '../../features/extensions/tab-resources/tab-resources-view'
+import { useTabResources } from '../../features/extensions/tab-resources/use-tab-resources'
+import { WINDOW_MANAGEMENT_EXTENSION_ID } from '../../features/extensions/window-management'
+import { useWindowManagement } from '../../features/extensions/window-management/use-window-management'
+import { t } from '../../i18n'
+import { useExtensionRegistry } from './use-extension-registry'
+
+type PaletteView
+  = | { kind: 'home' }
+    | { kind: 'manage' }
+    | { kind: 'group', commandId: string }
+    | { kind: 'resources' }
+    | { kind: 'group-tabs-settings' }
+    | { kind: 'smart-close' }
+
+const commandRootClassName = 'relative flex max-h-[calc(100vh-var(--page-top)-1rem)] w-full max-w-[40rem] flex-col overflow-hidden rounded-xl border border-[var(--gray6)] bg-[#18181b] p-0 text-[1em] text-[var(--gray12)] shadow-[var(--cmdk-shadow)] outline-none [font-family:var(--font-sans)]'
+const commandGroupClassName = 'mt-2 first:mt-0 [&_[cmdk-group-heading]]:px-2.5 [&_[cmdk-group-heading]]:py-1 [&_[cmdk-group-heading]]:text-[11px] [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:tracking-wide [&_[cmdk-group-heading]]:text-[var(--gray9)]'
+const commandItemClassName = 'group mt-0.5 flex min-h-10 flex-wrap items-center gap-x-2 gap-y-1 rounded-lg px-2.5 py-2 text-sm leading-snug text-[var(--gray12)] cursor-pointer outline-none first:mt-1 data-[selected=true]:bg-[var(--gray4)] data-[disabled=true]:cursor-not-allowed data-[disabled=true]:text-[var(--gray8)]'
+const commandInputClassName = 'h-12 w-full shrink-0 rounded-t-[11px] border-0 bg-transparent px-5 text-[15px] text-[var(--gray12)] placeholder:text-[var(--gray9)] focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-[var(--blue9)]'
+const commandListClassName = 'max-h-[min(20.625rem,45vh)] min-h-0 flex-1 overflow-y-auto overscroll-contain px-2.5 pt-1.5 pb-2.5 [scroll-padding-block-end:2.5rem]'
+const resultClassName = 'max-h-[30vh] w-full flex-none overflow-y-auto whitespace-pre-wrap break-words border-t border-[var(--gray6)] bg-[var(--gray2)] px-5 py-2.5 text-sm leading-normal text-[var(--gray12)] empty:border-0 empty:p-0'
+const footerClassName = 'flex min-h-10 w-full shrink-0 flex-wrap items-center gap-2 border-t border-[var(--gray6)] bg-[var(--gray2)] px-5 py-2.5 text-[var(--gray12)]'
+const commandMetaClassName = 'ml-auto max-w-full min-w-0 break-words text-xs text-[var(--gray9)] group-data-[selected=true]:text-[var(--gray11)]'
+const defaultBadgeClassName = 'ml-auto shrink-0 rounded bg-[rgba(51,167,255,0.12)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--blue9)]'
+const footerMetaClassName = 'max-w-full min-w-0 break-words text-xs text-[var(--gray11)]'
+const shortcutKeyClassName = 'inline-flex min-h-5 min-w-5 shrink-0 items-center justify-center rounded border border-[var(--gray6)] bg-[var(--gray3)] px-1.5 text-[11px] font-medium leading-none text-[var(--gray11)]'
+
+function isGroupTabsPresetAction(command: CommandDefinition): boolean {
+  return command.kind === 'action' && command.id.startsWith(`${GROUP_TABS_EXTENSION_ID}:`)
+}
+
+function isWindowManagementAction(command: CommandDefinition): boolean {
+  return command.kind === 'action' && command.id.startsWith(`${WINDOW_MANAGEMENT_EXTENSION_ID}:`)
+}
+
+function isTabActionCommand(command: CommandDefinition): boolean {
+  return command.kind === 'action'
+    && command.id.startsWith(`${TAB_ACTIONS_EXTENSION_ID}:`)
+    && command.id !== `${TAB_ACTIONS_EXTENSION_ID}:smart-close`
+}
+
+function formatSourceLabel(source: ExtensionSource): string {
+  return source === 'built-in'
+    ? t('sourceBuiltIn')
+    : t('sourceOnDemand')
+}
+
+function bilingualKeywords(title: string, aliases?: readonly string[]): string[] | undefined {
+  if (!aliases || aliases.length === 0)
+    return undefined
+  const normalizedTitle = title.trim().toLowerCase()
+  const extra = aliases.filter(alias => alias.trim().toLowerCase() !== normalizedTitle)
+  return extra.length > 0
+    ? extra
+    : undefined
 }
 
 export function CommandPalette(): React.JSX.Element {
   const [open, setOpen] = useState(false)
-  const [result, setResult] = useState('')
+  const [status, setStatus] = useState('')
+  const [navigation, setNavigation] = useState<{ view: PaletteView, search: string }>({
+    view: { kind: 'home' },
+    search: '',
+  })
   const [portalContainer, setPortalContainer] = useState<HTMLDivElement | null>(null)
-  const commands: CommandDefinition[] = [
-    {
-      id: 'hello-world',
-      title: 'Hello World',
-      run: () => setResult('Hello from pal.'),
-    },
-  ]
+  const lastExtensionMessageVersionRef = useRef(0)
+  const statusSourceRef = useRef<'command' | 'extension' | null>(null)
+  const setCommandStatus = useCallback((message: string) => {
+    statusSourceRef.current = 'command'
+    setStatus(message)
+  }, [])
+  const { groupingActive, runGroupTabs, cancelGroupRun } = useGroupTabs(setCommandStatus)
+  const { state: tabResourcesState, runTabResources, cancelTabResources } = useTabResources()
+  const {
+    windowActionActive,
+    popOutCurrentTab,
+    dockBackMiniWindow,
+    dockAllMiniWindows,
+  } = useWindowManagement(setCommandStatus)
+  const {
+    preset: defaultPreset,
+    message: groupTabsSettingsMessage,
+    setDefaultPreset,
+  } = useGroupTabsSettings()
+  const onHello = useCallback(() => setCommandStatus(t('helloWorldMessage')), [setCommandStatus])
+  const { view, search } = navigation
+
+  const navigate = useCallback((nextView: PaletteView) => {
+    setNavigation({ view: nextView, search: '' })
+  }, [])
+
+  const openSmartCloseView = useCallback(() => {
+    setOpen(true)
+    navigate({ kind: 'smart-close' })
+  }, [navigate])
+
+  const {
+    tabActionActive,
+    smartCloseState,
+    runDeterministicAction,
+    setSmartCloseInstruction,
+    startSmartClose,
+    cancelSmartClose,
+    toggleSmartCloseTab,
+    toggleSelectAllSmartClose,
+    confirmSmartClose,
+  } = useTabActions({
+    setResult: setCommandStatus,
+    onOpenSmartClose: openSmartCloseView,
+    isSmartCloseVisible: open && view.kind === 'smart-close',
+  })
+
+  const openGroupTabsSettings = useCallback(() => {
+    navigate({ kind: 'group-tabs-settings' })
+  }, [navigate])
+
+  const openTabResources = useCallback(() => {
+    navigate({ kind: 'resources' })
+    void runTabResources()
+  }, [navigate, runTabResources])
+
+  const {
+    extensionCommands,
+    loadedCommands,
+    onDemandExtensions,
+    enabledIds,
+    loadingIds,
+    toggleExtension,
+    clearExtensionMessage,
+    subscribeStore,
+  } = useExtensionRegistry(
+    onHello,
+    runGroupTabs,
+    openGroupTabsSettings,
+    openTabResources,
+    popOutCurrentTab,
+    dockBackMiniWindow,
+    dockAllMiniWindows,
+    runDeterministicAction,
+    openSmartCloseView,
+  )
+
+  const setSearch = useCallback((nextSearch: string) => {
+    setNavigation(current => (
+      current.search === nextSearch
+        ? current
+        : { ...current, search: nextSearch }
+    ))
+  }, [])
+
+  const backFromResources = useCallback(() => {
+    cancelTabResources()
+    navigate({ kind: 'home' })
+  }, [cancelTabResources, navigate])
+
+  const backFromGroupSettings = useCallback(() => {
+    navigate({ kind: 'group', commandId: GROUP_TABS_EXTENSION_ID })
+  }, [navigate])
+
+  const backFromSmartClose = useCallback(() => {
+    navigate({ kind: 'group', commandId: TAB_ACTIONS_EXTENSION_ID })
+  }, [navigate])
+
+  const clearStatus = useCallback(() => {
+    cancelTabResources()
+    statusSourceRef.current = null
+    setStatus('')
+    clearExtensionMessage()
+  }, [cancelTabResources, clearExtensionMessage])
+
+  const handleOpenChange = useCallback((nextOpen: boolean) => {
+    if (nextOpen) {
+      clearStatus()
+    }
+    else {
+      cancelGroupRun()
+      clearStatus()
+      navigate({ kind: 'home' })
+    }
+    setOpen(nextOpen)
+  }, [cancelGroupRun, clearStatus, navigate])
 
   useEffect(() => {
     const isMac = navigator.userAgent.includes('Mac')
@@ -30,38 +208,358 @@ export function CommandPalette(): React.JSX.Element {
         : event.ctrlKey && !event.metaKey
       if (hasExactPrimaryModifier && !event.shiftKey && !event.altKey && event.key.toLowerCase() === 'j') {
         event.preventDefault()
-        setOpen(current => !current)
+        handleOpenChange(!open)
       }
     }
 
     document.addEventListener('keydown', onKeyDown)
     return () => document.removeEventListener('keydown', onKeyDown)
-  }, [])
+  }, [handleOpenChange, open])
+
+  useEffect(() => subscribeStore((snapshot) => {
+    if (snapshot.messageVersion !== lastExtensionMessageVersionRef.current) {
+      lastExtensionMessageVersionRef.current = snapshot.messageVersion
+      if (snapshot.message) {
+        statusSourceRef.current = 'extension'
+        setStatus(snapshot.message)
+      }
+      else if (statusSourceRef.current === 'extension') {
+        statusSourceRef.current = null
+        setStatus('')
+      }
+    }
+    setNavigation((current) => {
+      if (current.view.kind === 'group-tabs-settings') {
+        return snapshot.loadedCommands[GROUP_TABS_EXTENSION_ID]?.kind === 'group'
+          ? current
+          : {
+              view: { kind: 'home' },
+              search: '',
+            }
+      }
+      if (current.view.kind === 'resources') {
+        return snapshot.loadedCommands[TAB_RESOURCES_EXTENSION_ID]
+          ? current
+          : {
+              view: { kind: 'home' },
+              search: '',
+            }
+      }
+      if (current.view.kind === 'smart-close') {
+        if (snapshot.loadedCommands[TAB_ACTIONS_EXTENSION_ID]?.kind === 'group')
+          return current
+        cancelSmartClose()
+        return {
+          view: { kind: 'home' },
+          search: '',
+        }
+      }
+      if (current.view.kind !== 'group')
+        return current
+      if (snapshot.loadedCommands[current.view.commandId]?.kind === 'group')
+        return current
+      return {
+        view: { kind: 'home' },
+        search: '',
+      }
+    })
+  }), [cancelSmartClose, subscribeStore])
+
+  const activeGroup = view.kind === 'group'
+    ? loadedCommands[view.commandId]
+    : undefined
+  const activeView: PaletteView = view.kind === 'group' && activeGroup?.kind !== 'group'
+    ? { kind: 'home' }
+    : view
+
+  const manageCommand: ActionCommandDefinition = {
+    kind: 'action',
+    id: 'manage-extensions',
+    title: t('manageExtensionsTitle'),
+    source: 'built-in',
+    keywords: ['Manage Extensions'],
+    run: () => navigate({ kind: 'manage' }),
+  }
+
+  const backCommand: ActionCommandDefinition = {
+    kind: 'action',
+    id: 'back-to-commands',
+    title: t('backToCommands'),
+    source: 'built-in',
+    keywords: ['Back to commands'],
+    run: () => navigate({ kind: 'home' }),
+  }
+
+  function renderNavigationItem(command: ActionCommandDefinition) {
+    return (
+      <Command.Item
+        key={command.id}
+        className={commandItemClassName}
+        value={command.title}
+        keywords={bilingualKeywords(command.title, command.keywords)}
+        disabled={Boolean(command.disabled)}
+        onSelect={command.run}
+      >
+        <span>{command.title}</span>
+        {command.id === `group-tabs:${defaultPreset}`
+          ? <span className={defaultBadgeClassName} cmdk-raycast-meta="">{t('badgeDefault')}</span>
+          : <span className={commandMetaClassName} cmdk-raycast-meta="">{formatSourceLabel(command.source)}</span>}
+      </Command.Item>
+    )
+  }
+
+  function renderCommandItem(command: CommandDefinition) {
+    const disabled = Boolean(command.disabled)
+      || (groupingActive && isGroupTabsPresetAction(command))
+      || (windowActionActive && isWindowManagementAction(command))
+      || (tabActionActive && isTabActionCommand(command))
+
+    return (
+      <Command.Item
+        key={command.id}
+        className={commandItemClassName}
+        value={command.title}
+        keywords={bilingualKeywords(command.title, command.keywords)}
+        disabled={disabled}
+        onSelect={() => {
+          if (command.kind === 'group') {
+            navigate({ kind: 'group', commandId: command.id })
+          }
+          else {
+            clearStatus()
+            command.run()
+          }
+        }}
+      >
+        <span>{command.title}</span>
+        {command.id === `group-tabs:${defaultPreset}`
+          ? <span className={defaultBadgeClassName} cmdk-raycast-meta="">{t('badgeDefault')}</span>
+          : <span className={commandMetaClassName} cmdk-raycast-meta="">{formatSourceLabel(command.source)}</span>}
+      </Command.Item>
+    )
+  }
+
+  function renderManageExtension(extension: ExtensionDefinition) {
+    const enabled = enabledIds.includes(extension.id)
+    const loading = loadingIds.includes(extension.id)
+    const actionLabel = loading
+      ? enabled
+        ? t('statusDisabling')
+        : t('statusEnabling')
+      : enabled
+        ? t('actionDisable')
+        : t('actionEnable')
+    const meta = loading
+      ? enabled
+        ? t('statusDisabling')
+        : t('statusEnabling')
+      : enabled
+        ? t('statusEnabled')
+        : t('statusNotEnabled')
+
+    return (
+      <Command.Item
+        key={extension.id}
+        className={commandItemClassName}
+        value={extension.title}
+        keywords={bilingualKeywords(extension.title, [
+          ...(extension.keywords ?? []),
+          'enable',
+          'disable',
+          '启用',
+          '禁用',
+        ])}
+        disabled={loading}
+        onSelect={() => {
+          clearStatus()
+          void toggleExtension(extension.id)
+        }}
+      >
+        <span>{t('manageExtensionItemLabel', { title: extension.title, action: actionLabel })}</span>
+        <span className={commandMetaClassName} cmdk-raycast-meta="">{meta}</span>
+      </Command.Item>
+    )
+  }
+
+  let builtInItems: React.JSX.Element[]
+  let onDemandItems: React.JSX.Element[]
+
+  switch (activeView.kind) {
+    case 'home': {
+      builtInItems = [
+        ...extensionCommands
+          .filter(command => command.source === 'built-in')
+          .map(renderCommandItem),
+        renderNavigationItem(manageCommand),
+      ]
+      onDemandItems = extensionCommands
+        .filter(command => command.source === 'on-demand')
+        .map(renderCommandItem)
+      break
+    }
+    case 'manage': {
+      builtInItems = [
+        renderNavigationItem(backCommand),
+      ]
+      onDemandItems = onDemandExtensions.map(renderManageExtension)
+      break
+    }
+    case 'group': {
+      const groupCommands = activeGroup?.kind === 'group'
+        ? [...activeGroup.commands].sort((left, right) =>
+            Number(right.id === `group-tabs:${defaultPreset}`)
+            - Number(left.id === `group-tabs:${defaultPreset}`),
+          )
+        : []
+      builtInItems = [
+        renderNavigationItem(backCommand),
+        ...groupCommands
+          .filter(command => command.source === 'built-in')
+          .map(renderCommandItem),
+      ]
+      onDemandItems = groupCommands
+        .filter(command => command.source === 'on-demand')
+        .map(renderCommandItem)
+      break
+    }
+    case 'resources': {
+      builtInItems = []
+      onDemandItems = []
+      break
+    }
+    case 'group-tabs-settings': {
+      builtInItems = []
+      onDemandItems = []
+      break
+    }
+    case 'smart-close': {
+      builtInItems = []
+      onDemandItems = []
+      break
+    }
+  }
 
   return (
     <>
-      <Dialog.Root open={open} onOpenChange={setOpen}>
+      <Dialog.Root open={open} onOpenChange={handleOpenChange}>
         <Dialog.Portal container={portalContainer}>
-          <Dialog.Content className="pal-dialog" aria-describedby={undefined}>
-            <Dialog.Title className="pal-title">pal</Dialog.Title>
-            <Command>
-              <Command.Input aria-label="Search commands" placeholder="Search commands..." />
-              <Command.List aria-label="Commands">
-                <div role="status" aria-label="Command status">
-                  <Command.Empty>No commands found.</Command.Empty>
-                </div>
-                {commands.map(command => (
-                  <Command.Item key={command.id} value={command.title} onSelect={command.run}>
-                    {command.title}
-                  </Command.Item>
-                ))}
-              </Command.List>
-              <p className="pal-result" role="status" aria-label="Command result">{result}</p>
-            </Command>
+          <Dialog.Overlay className="pointer-events-auto fixed inset-0 z-0 bg-black/25 backdrop-blur-[2px]" />
+          <Dialog.Content
+            className="pointer-events-auto fixed top-[15vh] left-1/2 z-[1] w-[min(40rem,calc(100vw-2rem))] max-h-[calc(100vh-var(--page-top)-1rem)] -translate-x-1/2 outline-none"
+            aria-describedby={undefined}
+            onInteractOutside={(event) => {
+              const target = event.target as Element | null
+              if (target?.closest?.('[data-sonner-toaster]')) {
+                event.preventDefault()
+              }
+            }}
+          >
+            <Dialog.Title className="sr-only">{t('extName')}</Dialog.Title>
+            <>
+              {activeView.kind === 'resources'
+                ? (
+                    <Command className={commandRootClassName} label={t('tabResourcesTitle')}>
+                      <TabResourcesView
+                        state={tabResourcesState}
+                        onRefresh={runTabResources}
+                        onBack={backFromResources}
+                      />
+                    </Command>
+                  )
+                : activeView.kind === 'group-tabs-settings'
+                  ? (
+                      <Command className={commandRootClassName} label={t('groupTabsSettingsTitle')}>
+                        <GroupTabsSettingsView
+                          preset={defaultPreset}
+                          message={groupTabsSettingsMessage}
+                          onPresetChange={setDefaultPreset}
+                          onBack={backFromGroupSettings}
+                        />
+                      </Command>
+                    )
+                  : activeView.kind === 'smart-close'
+                    ? (
+                        <Command className={commandRootClassName} label={t('tabActionsSmartCloseTitle')}>
+                          <SmartCloseView
+                            state={smartCloseState}
+                            onInstructionChange={setSmartCloseInstruction}
+                            onAnalyze={startSmartClose}
+                            onCancel={cancelSmartClose}
+                            onToggleTab={toggleSmartCloseTab}
+                            onToggleAll={toggleSelectAllSmartClose}
+                            onConfirmClose={confirmSmartClose}
+                            onBack={backFromSmartClose}
+                          />
+                        </Command>
+                      )
+                    : (
+                        <Command
+                          className={commandRootClassName}
+                          label={t('commandsLabel')}
+                          defaultValue={activeView.kind === 'group' && activeView.commandId === GROUP_TABS_EXTENSION_ID
+                            ? defaultPreset === 'kanban'
+                              ? t('presetKanban')
+                              : t('presetTopic')
+                            : undefined}
+                          key={activeView.kind === 'group'
+                            ? `group:${activeView.commandId}:${defaultPreset}`
+                            : activeView.kind}
+                        >
+                          <Command.Input
+                            className={commandInputClassName}
+                            aria-label={t('searchCommandsAriaLabel')}
+                            placeholder={t('searchCommandsPlaceholder')}
+                            value={search}
+                            onValueChange={setSearch}
+                          />
+                          <hr className="m-0 block h-px w-full shrink-0 border-0 bg-[var(--gray6)]" cmdk-raycast-loader="" />
+                          <Command.List className={commandListClassName} aria-label={t('commandsLabel')}>
+                            <div role="status" aria-label={t('commandStatusAriaLabel')}>
+                              <Command.Empty className="flex min-h-16 items-center justify-center px-2 py-3 text-sm text-[var(--gray11)]">{t('noCommandsFound')}</Command.Empty>
+                            </div>
+                            {builtInItems.length > 0 && (
+                              <Command.Group className={commandGroupClassName} heading={t('groupBuiltIn')}>
+                                {builtInItems}
+                              </Command.Group>
+                            )}
+                            {onDemandItems.length > 0 && (
+                              <Command.Group className={commandGroupClassName} heading={t('groupOnDemand')}>
+                                {onDemandItems}
+                              </Command.Group>
+                            )}
+                          </Command.List>
+                          <p className={resultClassName} role="status" aria-label={t('commandResultAriaLabel')}>
+                            {status}
+                          </p>
+                          <div className={footerClassName} cmdk-raycast-footer="">
+                            <span className={footerMetaClassName} cmdk-raycast-meta="">{t('commandsLabel')}</span>
+                            <div className="ml-auto flex max-w-full flex-wrap items-center gap-1" role="group" aria-label={t('keyboardShortcutsAriaLabel')}>
+                              <kbd className={shortcutKeyClassName}>esc</kbd>
+                              <kbd className={shortcutKeyClassName}>↑</kbd>
+                              <kbd className={shortcutKeyClassName}>↓</kbd>
+                              <kbd className={shortcutKeyClassName}>↵</kbd>
+                            </div>
+                          </div>
+                        </Command>
+                      )}
+            </>
           </Dialog.Content>
         </Dialog.Portal>
       </Dialog.Root>
-      <div className="pal-portal" ref={setPortalContainer} />
+      <div className="pointer-events-none fixed inset-0 isolate z-[2147483647]" ref={setPortalContainer} />
+      <Toaster
+        theme="dark"
+        position="bottom-right"
+        dir="ltr"
+        style={{ zIndex: 2147483647 }}
+        toastOptions={{
+          style: {
+            background: '#18181b',
+            borderColor: '#343434',
+            color: '#ededed',
+          },
+        }}
+      />
     </>
   )
 }

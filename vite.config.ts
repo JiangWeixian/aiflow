@@ -1,20 +1,28 @@
+import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 
 import { isDev, r } from './scripts/utils.ts'
 
-export default defineConfig({
-  root: r('src'),
+export const sharedConfig = {
   resolve: {
     alias: {
       '~/': `${r('src')}/`,
     },
   },
   define: {
-    __DEV__: JSON.stringify(isDev),
+    '__DEV__': JSON.stringify(isDev),
     'process.env.NODE_ENV': JSON.stringify(isDev ? 'development' : 'production'),
   },
-  plugins: [react()],
+}
+
+export default defineConfig({
+  ...sharedConfig,
+  root: r('src'),
+  plugins: [
+    react(),
+    tailwindcss(),
+  ],
   build: {
     outDir: r('extension/dist/contentScripts'),
     minify: !isDev,
