@@ -14,7 +14,7 @@ export default defineConfig({
     lib: {
       entry: r('src/background/main.ts'),
       formats: ['iife'],
-      name: 'aiflowBackground',
+      name: 'palBackground',
     },
     rollupOptions: {
       output: {

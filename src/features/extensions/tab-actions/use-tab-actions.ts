@@ -16,7 +16,7 @@ import {
   parseDeterministicTabActionResult,
 } from './types'
 
-const SMART_CLOSE_TOAST_ID = 'aiflow-smart-close'
+const SMART_CLOSE_TOAST_ID = 'pal-smart-close'
 
 export interface SmartCloseState {
   status: 'idle' | 'analyzing' | 'ready' | 'closing' | 'error'

@@ -16,7 +16,7 @@ describe('tailwind migration', () => {
   it('does not retain legacy component selectors', async () => {
     const styles = await readStyles()
     for (const selector of [
-      '.aiflow-',
+      '.pal-',
       '.raycast',
       '.resource-',
       '.settings-',

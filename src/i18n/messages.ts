@@ -4,8 +4,8 @@ export type Locale = (typeof SUPPORTED_LOCALES)[number]
 
 export const enMessages = {
   // Manifest
-  extName: 'aiflow',
-  extDescription: 'aiflow',
+  extName: 'pal',
+  extDescription: 'pal',
 
   // Command palette
   commandsLabel: 'Commands',
@@ -37,7 +37,7 @@ export const enMessages = {
 
   // Hello World
   helloWorldTitle: 'Hello World',
-  helloWorldMessage: 'Hello from aiflow.',
+  helloWorldMessage: 'Hello from pal.',
 
   // Group Tabs
   groupTabsTitle: 'Group Tabs',
@@ -191,8 +191,8 @@ export type MessageKey = keyof typeof enMessages
 
 export const zhCNMessages: Record<MessageKey, string> = {
   // Manifest
-  extName: 'aiflow',
-  extDescription: 'aiflow 浏览器命令面板',
+  extName: 'pal',
+  extDescription: 'pal 浏览器命令面板',
 
   // Command palette
   commandsLabel: '命令',
@@ -224,7 +224,7 @@ export const zhCNMessages: Record<MessageKey, string> = {
 
   // Hello World
   helloWorldTitle: '你好世界',
-  helloWorldMessage: '来自 aiflow 的问候。',
+  helloWorldMessage: '来自 pal 的问候。',
 
   // Group Tabs
   groupTabsTitle: '标签页分组',

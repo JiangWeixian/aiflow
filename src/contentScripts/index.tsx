@@ -12,7 +12,7 @@ const shadow = container.attachShadow({
   mode: __DEV__ ? 'open' : 'closed',
 })
 
-container.id = 'aiflow'
+container.id = 'pal'
 style.rel = 'stylesheet'
 style.href = browser.runtime.getURL('dist/contentScripts/style.css')
 shadow.append(style, root)

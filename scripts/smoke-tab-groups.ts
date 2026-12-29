@@ -17,10 +17,10 @@ interface SmokeLanguageModel {
 
 interface SmokeWorkerGlobal {
   LanguageModel?: SmokeLanguageModel
-  __aiflowLanguageModelDescriptor?: PropertyDescriptor
-  __aiflowPromptDelay?: number
-  __aiflowPromptCount?: number
-  __aiflowDestroyCount?: number
+  __palLanguageModelDescriptor?: PropertyDescriptor
+  __palPromptDelay?: number
+  __palPromptCount?: number
+  __palDestroyCount?: number
 }
 
 interface ChromeTab {
@@ -77,14 +77,14 @@ async function installFakeModel(worker: Worker) {
   await worker.evaluate(() => {
     const scope = globalThis as unknown as SmokeWorkerGlobal & {
       LanguageModel?: unknown
-      __aiflowLanguageModelDescriptor?: PropertyDescriptor
+      __palLanguageModelDescriptor?: PropertyDescriptor
     }
-    if (!scope.__aiflowLanguageModelDescriptor) {
-      scope.__aiflowLanguageModelDescriptor = Object.getOwnPropertyDescriptor(scope, 'LanguageModel')
+    if (!scope.__palLanguageModelDescriptor) {
+      scope.__palLanguageModelDescriptor = Object.getOwnPropertyDescriptor(scope, 'LanguageModel')
     }
-    scope.__aiflowPromptDelay = 0
-    scope.__aiflowPromptCount = 0
-    scope.__aiflowDestroyCount = 0
+    scope.__palPromptDelay = 0
+    scope.__palPromptCount = 0
+    scope.__palDestroyCount = 0
 
     const fakeModel = {
       availability: async () => 'available',
@@ -97,8 +97,8 @@ async function installFakeModel(worker: Worker) {
         ) => {
           if (!promptOptions.responseConstraint)
             throw new Error('Missing responseConstraint')
-          scope.__aiflowPromptCount = (scope.__aiflowPromptCount ?? 0) + 1
-          const promptDelay = scope.__aiflowPromptDelay ?? 0
+          scope.__palPromptCount = (scope.__palPromptCount ?? 0) + 1
+          const promptDelay = scope.__palPromptDelay ?? 0
           if (promptDelay > 0) {
             await new Promise<void>((resolvePrompt, rejectPrompt) => {
               const timer = setTimeout(resolvePrompt, promptDelay)
@@ -152,7 +152,7 @@ async function installFakeModel(worker: Worker) {
           })
         },
         destroy: () => {
-          scope.__aiflowDestroyCount = (scope.__aiflowDestroyCount ?? 0) + 1
+          scope.__palDestroyCount = (scope.__palDestroyCount ?? 0) + 1
         },
       }),
     }
@@ -167,14 +167,14 @@ async function installFakeModel(worker: Worker) {
 async function setFakePromptDelay(worker: Worker, milliseconds: number) {
   await worker.evaluate((value) => {
     const scope = globalThis as unknown as SmokeWorkerGlobal
-    scope.__aiflowPromptDelay = value
+    scope.__palPromptDelay = value
   }, milliseconds)
 }
 
 async function restoreRealModel(worker: Worker) {
   await worker.evaluate(() => {
     const scope = globalThis as unknown as SmokeWorkerGlobal
-    const descriptor = scope.__aiflowLanguageModelDescriptor
+    const descriptor = scope.__palLanguageModelDescriptor
     if (descriptor)
       Object.defineProperty(scope, 'LanguageModel', descriptor)
     else delete scope.LanguageModel
@@ -304,13 +304,13 @@ async function verifySuccessfulRun(
 
 async function verifyDisableDuringRun(page: Page, host: Locator, shortcut: string, worker: Worker) {
   const promptCountBeforeRun = await worker.evaluate(() =>
-    (globalThis as unknown as SmokeWorkerGlobal).__aiflowPromptCount ?? 0,
+    (globalThis as unknown as SmokeWorkerGlobal).__palPromptCount ?? 0,
   )
   await setFakePromptDelay(worker, 4_000)
   const ui = await openAndRunGroupTabs(page, host, shortcut)
   await waitUntil(async () => {
     const promptCount = await worker.evaluate(() =>
-      (globalThis as unknown as SmokeWorkerGlobal).__aiflowPromptCount ?? 0,
+      (globalThis as unknown as SmokeWorkerGlobal).__palPromptCount ?? 0,
     )
     return promptCount === promptCountBeforeRun + 1
   }, 'the delayed prompt before extension disablement')
@@ -348,7 +348,7 @@ async function verifyDisableDuringRun(page: Page, host: Locator, shortcut: strin
       }
     }).chrome
     await chrome.storage.local.set({
-      'aiflow-enabled-extensions': ['group-tabs'],
+      'pal-enabled-extensions': ['group-tabs'],
     })
   })
   await option(/^Group Tabs Disable/).waitFor({ state: 'visible' })
@@ -390,7 +390,7 @@ function verifyKanbanGrouping(snapshot: NativeSnapshot) {
 
 async function main() {
   const server = createServer((request, response) => {
-    const path = new URL(request.url ?? '/', 'http://aiflow.test').pathname
+    const path = new URL(request.url ?? '/', 'http://pal.test').pathname
     const title = path === '/docs'
       ? 'TypeScript handbook'
       : path === '/recipe'
@@ -410,7 +410,7 @@ async function main() {
   const address = server.address()
   assert(address && typeof address === 'object')
   const origin = `http://127.0.0.1:${address.port}`
-  const userDataDir = await mkdtemp(join(tmpdir(), 'aiflow-tab-groups-'))
+  const userDataDir = await mkdtemp(join(tmpdir(), 'pal-tab-groups-'))
   const extensionPath = resolve(import.meta.dirname, '..', 'extension')
   let context: BrowserContext | undefined
 
@@ -478,7 +478,7 @@ async function main() {
     )
 
     await pinDocsTab(worker, origin)
-    const host = commandPage.locator('#aiflow')
+    const host = commandPage.locator('#pal')
     await host.waitFor({ state: 'attached' })
     const shortcut = process.platform === 'darwin'
       ? 'Meta+j'
@@ -487,7 +487,7 @@ async function main() {
     await enableGroupTabsExtension(commandPage, host, shortcut)
     await verifySuccessfulRun(commandPage, host, shortcut, 1)
     const promptCountAfterFirstRun = await worker.evaluate(() =>
-      (globalThis as unknown as SmokeWorkerGlobal).__aiflowPromptCount ?? 0,
+      (globalThis as unknown as SmokeWorkerGlobal).__palPromptCount ?? 0,
     )
     assert.equal(promptCountAfterFirstRun, 1, 'The service-worker fake should handle the first prompt')
     const firstNativeSnapshot = await readNativeSnapshot(worker, origin)
@@ -506,10 +506,10 @@ async function main() {
 
     await verifyDisableDuringRun(commandPage, host, shortcut, worker)
     const promptCountBeforeCancel = await worker.evaluate(() =>
-      (globalThis as unknown as SmokeWorkerGlobal).__aiflowPromptCount ?? 0,
+      (globalThis as unknown as SmokeWorkerGlobal).__palPromptCount ?? 0,
     )
     const destroyCountBeforeCancel = await worker.evaluate(() =>
-      (globalThis as unknown as SmokeWorkerGlobal).__aiflowDestroyCount ?? 0,
+      (globalThis as unknown as SmokeWorkerGlobal).__palDestroyCount ?? 0,
     )
 
     await pinDocsTab(worker, origin)
@@ -520,7 +520,7 @@ async function main() {
     const cancellationUi = await openAndRunGroupTabs(commandPage, host, shortcut)
     await waitUntil(async () => {
       const promptCount = await worker.evaluate(() =>
-        (globalThis as unknown as SmokeWorkerGlobal).__aiflowPromptCount ?? 0,
+        (globalThis as unknown as SmokeWorkerGlobal).__palPromptCount ?? 0,
       )
       return promptCount === promptCountBeforeCancel + 1
     }, 'the delayed background prompt to start')
@@ -533,7 +533,7 @@ async function main() {
     await cancellationUi.dialog.waitFor({ state: 'hidden' })
     await waitUntil(async () => {
       const destroyCount = await worker.evaluate(() =>
-        (globalThis as unknown as SmokeWorkerGlobal).__aiflowDestroyCount ?? 0,
+        (globalThis as unknown as SmokeWorkerGlobal).__palDestroyCount ?? 0,
       )
       return destroyCount === destroyCountBeforeCancel + 1
     }, 'the aborted background session to be destroyed')
@@ -597,7 +597,7 @@ async function main() {
     ]) {
       await commandPage.setViewportSize({ width, height })
       const dimensions = await commandPage.evaluate(`(() => {
-        const root = document.querySelector('#aiflow')?.shadowRoot?.querySelector('[cmdk-root]')
+        const root = document.querySelector('#pal')?.shadowRoot?.querySelector('[cmdk-root]')
         const result = root?.querySelector('[aria-label="Command result"]')
         const footer = root?.querySelector('[cmdk-raycast-footer]')
         if (!root || !result || !footer) throw new Error('Could not measure the populated dialog')

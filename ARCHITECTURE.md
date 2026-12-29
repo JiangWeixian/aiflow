@@ -1,13 +1,13 @@
 # Architecture
 
-This document describes the system boundary, modules, data flows, key technical decisions, and extension points for aiflow. Product intent lives in [PRODUCT.md](PRODUCT.md); user-visible behavior lives in [FEATURES.md](FEATURES.md).
+This document describes the system boundary, modules, data flows, key technical decisions, and extension points for pal. Product intent lives in [PRODUCT.md](PRODUCT.md); user-visible behavior lives in [FEATURES.md](FEATURES.md).
 
 ## System Boundary
 
-aiflow is a self-contained Manifest V3 Chrome extension built with React 19, TypeScript, Vite 8, and Tailwind CSS v4.
+pal is a self-contained Manifest V3 Chrome extension built with React 19, TypeScript, Vite 8, and Tailwind CSS v4.
 
 - **Inside the boundary:** Content script injection, Shadow DOM command palette UI, extension lifecycle registry and storage sync, local i18n catalog and `_locales/` generation, background service worker message router, native tab-group planner/applier, and Chrome process metrics collector.
-- **Outside the boundary:** Chrome's `tabs`, `tabGroups`, `storage`, `processes`, `i18n`, and built-in `LanguageModel` APIs, plus the host webpage DOM outside `#aiflow`. aiflow owns no remote server, telemetry backend, or cloud AI integration.
+- **Outside the boundary:** Chrome's `tabs`, `tabGroups`, `storage`, `processes`, `i18n`, and built-in `LanguageModel` APIs, plus the host webpage DOM outside `#pal`. pal owns no remote server, telemetry backend, or cloud AI integration.
 
 ## Module Map
 
@@ -15,7 +15,7 @@ aiflow is a self-contained Manifest V3 Chrome extension built with React 19, Typ
 | --- | --- |
 | `src/manifest.ts` | Generates the Manifest V3 schema (`permissions`, `content_scripts`, `background`, `web_accessible_resources`, `default_locale`). |
 | `scripts/prepare.ts` | Writes `extension/manifest.json`, generates `extension/_locales/{en,zh_CN}/messages.json`, and copies `public/assets/`. |
-| `src/contentScripts/index.tsx` | Mounts `#aiflow`, attaches an open (dev) or closed (prod) Shadow root, injects `dist/contentScripts/style.css`, and renders `CommandPalette`. |
+| `src/contentScripts/index.tsx` | Mounts `#pal`, attaches an open (dev) or closed (prod) Shadow root, injects `dist/contentScripts/style.css`, and renders `CommandPalette`. |
 | `src/contentScripts/components/command-palette.tsx` | Hosts Radix Dialog + `cmdk` shell, view navigation (`home`, `manage`, `group`, `resources`, `group-tabs-settings`), keyboard shortcuts, and bilingual keyword filtering. |
 | `src/contentScripts/components/use-extension-registry.ts` | Connects `createExtensionStore` to `browser.storage.local` and `browser.storage.onChanged` for cross-tab synchronization. |
 | `src/contentScripts/views/style.css` | Tailwind CSS v4 entry, Shadow DOM `@layer base` `--tw-*` custom property defaults, design tokens on `:host`, and keyframes. |
@@ -31,7 +31,7 @@ aiflow is a self-contained Manifest V3 Chrome extension built with React 19, Typ
 | `src/features/extensions/tab-actions/` | On-demand extension group (deterministic close/discard commands + `Smart Close Tabs (AI)`), JSON Schema AI selector (`smart-close-model.ts`, `smart-close-controller.ts`), Sonner notification hook (`use-tab-actions.ts`), and preview view (`smart-close-view.tsx`). |
 | `src/background/tab-actions.ts` | Deterministic tab close/discard execution, stale-safe selected-tab closing, and cancellable background Smart Close AI fallback. |
 | `src/background/main.ts` | Service worker runtime message dispatcher (`list-tabs`, `apply-groups`, `background-availability`, `background-group-tabs`, `cancel-background-group-tabs`, `tab-resources`, `window-pop-out`, `window-dock-back`, `window-dock-all`) and `windows.onRemoved` hook. |
-| `src/background/window-management.ts` | Serialized multi-mini-window lifecycle service using `chrome.windows`, `chrome.tabs`, and `chrome.storage.session` (`aiflow-window-management-state`). |
+| `src/background/window-management.ts` | Serialized multi-mini-window lifecycle service using `chrome.windows`, `chrome.tabs`, and `chrome.storage.session` (`pal-window-management-state`). |
 | `src/background/group-tabs.ts` | Lists window tabs, checks background `LanguageModel` availability, runs cancellable background grouping, and delegates mutation to `apply-groups.ts`. |
 | `src/background/apply-groups.ts` | Verifies tab snapshot integrity before mutating and applies native `chrome.tabs.group` / `chrome.tabGroups.update` idempotently. |
 | `src/background/tab-resources.ts` | Queries `chrome.processes` (`getProcessIdForTab`, `getProcessInfo`, `onUpdatedWithMemory` with timeout) and tags shared renderer PIDs. |
@@ -43,7 +43,7 @@ aiflow is a self-contained Manifest V3 Chrome extension built with React 19, Typ
 ```mermaid
 flowchart LR
   subgraph Content["Content Script (HTTP/HTTPS Tab, Shadow DOM)"]
-    Host["#aiflow Shadow Root"]
+    Host["#pal Shadow Root"]
     Palette["CommandPalette + Views"]
     Store["Extension & Settings Stores"]
     I18n["src/i18n (en / zh-CN)"]
@@ -52,8 +52,8 @@ flowchart LR
   end
 
   subgraph Storage["chrome.storage.local"]
-    EnabledKey["aiflow-enabled-extensions"]
-    SettingsKey["aiflow-group-tabs-settings"]
+    EnabledKey["pal-enabled-extensions"]
+    SettingsKey["pal-group-tabs-settings"]
   end
 
   subgraph Background["MV3 Service Worker (src/background/)"]
@@ -88,7 +88,7 @@ flowchart LR
 
 ### 1. Extension enablement and cross-tab sync
 
-1. `useExtensionRegistry` initializes `createExtensionStore`, loading built-in extensions and reading `aiflow-enabled-extensions` from `browser.storage.local`.
+1. `useExtensionRegistry` initializes `createExtensionStore`, loading built-in extensions and reading `pal-enabled-extensions` from `browser.storage.local`.
 2. Enabling or disabling an on-demand extension enters an internal promise queue (`enqueue`) so rapid toggles serialize cleanly.
 3. On storage write, `browser.storage.onChanged` triggers `store.reconcile()` in all open tabs; peer tabs load newly enabled extensions or unload disabled ones and reset navigation if currently inside a disabled view.
 
@@ -108,7 +108,7 @@ flowchart LR
 
 ### 4. Window management (unlimited side mini windows)
 
-1. `popOutCurrentTab` checks `chrome.storage.session` (`aiflow-window-management-state`) after pruning stale entries, tiles the origin window to the left on its first pop-out (recording pre-tiled `originBounds`), creates a replacement tab if the origin window has only one tab, and detaches the live `tabId` into a `type: 'popup'` window via `chrome.windows.create({ tabId, type: 'popup', ... })`. Additional pop-outs from the same origin window cascade on the right without resizing the main window again.
+1. `popOutCurrentTab` checks `chrome.storage.session` (`pal-window-management-state`) after pruning stale entries, tiles the origin window to the left on its first pop-out (recording pre-tiled `originBounds`), creates a replacement tab if the origin window has only one tab, and detaches the live `tabId` into a `type: 'popup'` window via `chrome.windows.create({ tabId, type: 'popup', ... })`. Additional pop-outs from the same origin window cascade on the right without resizing the main window again.
 2. `dockBackMiniWindow` resolves the current mini window (when triggered inside one) or the latest mini window for the active main window, moves the tab back via `chrome.tabs.move`, restores pinned state, and restores `originBounds` only once zero managed mini windows remain for that origin window. `dockAllMiniWindows` repeats this across all tracked mini windows.
 3. `browser.windows.onRemoved` invokes `handleWindowRemoved` to remove manually closed mini windows and restore untouched origin-window bounds when the last one closes.
 

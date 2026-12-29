@@ -32,7 +32,7 @@ export default defineConfig({
     lib: {
       entry: r('src/contentScripts/index.tsx'),
       formats: ['iife'],
-      name: 'aiflow',
+      name: 'pal',
       cssFileName: 'style',
     },
     rollupOptions: {

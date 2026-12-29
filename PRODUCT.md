@@ -1,10 +1,10 @@
 # Product
 
-This document defines the product intent, users, scope boundaries, core flows, interface model, and surface rules for aiflow. Detailed page-level behavior and acceptance checks live in [FEATURES.md](FEATURES.md). Implementation boundaries and module structure live in [ARCHITECTURE.md](ARCHITECTURE.md).
+This document defines the product intent, users, scope boundaries, core flows, interface model, and surface rules for pal. Detailed page-level behavior and acceptance checks live in [FEATURES.md](FEATURES.md). Implementation boundaries and module structure live in [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## Product Intent
 
-aiflow gives Chrome users a single keyboard-first command palette on any web page to run lightweight, local browser workflows without switching to separate extension popups, options pages, or external cloud services.
+pal gives Chrome users a single keyboard-first command palette on any web page to run lightweight, local browser workflows without switching to separate extension popups, options pages, or external cloud services.
 
 The intended outcome is fast, predictable command execution that respects browser privacy, keeps visual noise low, and leaves the host page untouched outside the overlay.
 
@@ -94,6 +94,6 @@ Scope reflects current repository commitments and intentional boundaries. Candid
 ## Open Questions
 
 - **Next on-demand extension priority:** Should the next extension target webpage bilingual translation (Chrome `Translator` + `LanguageDetector`), page summarization (`Summarizer`), or another workflow?
-- **Host-page DOM policy for future extensions:** Current extensions never mutate host-page content outside `#aiflow`. Adding a feature like immersive webpage translation would introduce controlled host-page DOM injection and needs an explicit isolation and cleanup contract.
+- **Host-page DOM policy for future extensions:** Current extensions never mutate host-page content outside `#pal`. Adding a feature like immersive webpage translation would introduce controlled host-page DOM injection and needs an explicit isolation and cleanup contract.
 - **Browser support target (unknown):** Current `LanguageModel` and `chrome.processes` APIs target desktop Chromium/Chrome; Firefox and mobile support are unverified and currently outside tested targets.
 - **Manual locale override (open):** Whether users need an explicit language toggle inside the palette instead of following Chrome's UI language.

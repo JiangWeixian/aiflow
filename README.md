@@ -1,11 +1,11 @@
-# aiflow
+# pal
 
 [![License](https://img.shields.io/badge/license-MIT-green?style=flat-square)](LICENSE)
 [![Node](https://img.shields.io/badge/node-%3E%3D22.22.1-339933?style=flat-square&logo=nodedotjs)](package.json)
 [![pnpm](https://img.shields.io/badge/pnpm-12.31.0-f69220?style=flat-square&logo=pnpm)](package.json)
 [![Chrome MV3](https://img.shields.io/badge/manifest-V3-4285f4?style=flat-square&logo=googlechrome)](src/manifest.ts)
 
-aiflow is a Manifest V3 Chrome extension that injects a keyboard-driven command palette into HTTP and HTTPS pages for local tab grouping, tab resource inspection, window management, and on-demand extensions.
+pal is a Manifest V3 Chrome extension that injects a keyboard-driven command palette into HTTP and HTTPS pages for local tab grouping, tab resource inspection, window management, and on-demand extensions.
 
 ## Requirements
 
@@ -64,9 +64,9 @@ Persistent extension settings live in `chrome.storage.local` and synchronize acr
 
 | Option | Type | Default | Example | Description |
 | --- | --- | --- | --- | --- |
-| `aiflow-enabled-extensions` | `('group-tabs' \| 'tab-resources' \| 'window-management' \| 'tab-actions')[]` | `[]` | `["group-tabs", "tab-actions"]` | Enabled on-demand extension IDs parsed by `parseEnabledExtensionIds` in `src/features/extensions/registry.ts`. |
-| `aiflow-group-tabs-settings` | `{ defaultPreset: 'topics' \| 'kanban' }` | `{ defaultPreset: 'topics' }` | `{ "defaultPreset": "kanban" }` | Default Group Tabs preset parsed by `parseDefaultPreset` in `src/features/extensions/group-tabs/settings-store.ts`. |
-| `aiflow-window-management-state` (`storage.session`) | `ManagedMiniWindow[]` | `[]` | `[]` | Active popped-out mini windows and saved main-window bounds parsed by `parseManagedMiniWindows` in `src/features/extensions/window-management/types.ts`. |
+| `pal-enabled-extensions` | `('group-tabs' \| 'tab-resources' \| 'window-management' \| 'tab-actions')[]` | `[]` | `["group-tabs", "tab-actions"]` | Enabled on-demand extension IDs parsed by `parseEnabledExtensionIds` in `src/features/extensions/registry.ts`. |
+| `pal-group-tabs-settings` | `{ defaultPreset: 'topics' \| 'kanban' }` | `{ defaultPreset: 'topics' }` | `{ "defaultPreset": "kanban" }` | Default Group Tabs preset parsed by `parseDefaultPreset` in `src/features/extensions/group-tabs/settings-store.ts`. |
+| `pal-window-management-state` (`storage.session`) | `ManagedMiniWindow[]` | `[]` | `[]` | Active popped-out mini windows and saved main-window bounds parsed by `parseManagedMiniWindows` in `src/features/extensions/window-management/types.ts`. |
 
 ## Development
 

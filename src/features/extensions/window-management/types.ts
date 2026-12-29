@@ -34,7 +34,7 @@ export type WindowManagementActionResult
     | { kind: 'docked-all', count: number }
     | { kind: 'no-mini-window' }
 
-export const WINDOW_MANAGEMENT_SESSION_KEY = 'aiflow-window-management-state'
+export const WINDOW_MANAGEMENT_SESSION_KEY = 'pal-window-management-state'
 
 const MIN_MINI_WIDTH = 360
 const MAX_MINI_WIDTH = 560

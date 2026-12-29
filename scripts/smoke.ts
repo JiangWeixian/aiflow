@@ -21,8 +21,8 @@ async function readEnabledExtensionIds(worker: Worker): Promise<unknown> {
         }
       }
     }).chrome
-    const stored = await chrome.storage.local.get('aiflow-enabled-extensions')
-    return stored['aiflow-enabled-extensions'] ?? []
+    const stored = await chrome.storage.local.get('pal-enabled-extensions')
+    return stored['pal-enabled-extensions'] ?? []
   })
 }
 
@@ -37,8 +37,8 @@ async function readDefaultPreset(worker: Worker): Promise<unknown> {
         }
       }
     }).chrome
-    const stored = await chrome.storage.local.get('aiflow-group-tabs-settings')
-    return stored['aiflow-group-tabs-settings']?.defaultPreset
+    const stored = await chrome.storage.local.get('pal-group-tabs-settings')
+    return stored['pal-group-tabs-settings']?.defaultPreset
   })
 }
 
@@ -101,7 +101,7 @@ async function verifyExtensionLifecycle(page: Page, host: Locator, shortcut: str
   assert.equal(await option(/^Group Tabs/).count(), 0, 'Group Tabs should start absent from the home view')
   assert.equal(await option(/^Tab Resources/).count(), 0, 'Tab Resources should start absent from the home view')
   assert.equal(await dialog.getByText('On-demand', { exact: true }).count(), 0, 'Empty groups should not render headings')
-  const titleBox = await dialog.getByRole('heading', { name: 'aiflow', exact: true }).boundingBox()
+  const titleBox = await dialog.getByRole('heading', { name: 'pal', exact: true }).boundingBox()
   assert.ok(titleBox && titleBox.width <= 1 && titleBox.height <= 1, 'The accessible dialog title should be visually hidden')
   console.log('PASS the initial home view hides the empty group and keeps only an accessible title')
 
@@ -109,10 +109,10 @@ async function verifyExtensionLifecycle(page: Page, host: Locator, shortcut: str
   const peerErrors: Error[] = []
   peerPage.on('pageerror', error => peerErrors.push(error))
   await peerPage.goto(page.url())
-  const peerDialog = peerPage.locator('#aiflow').getByRole('dialog')
+  const peerDialog = peerPage.locator('#pal').getByRole('dialog')
   const peerInput = peerDialog.locator('input')
   const peerOption = (name: RegExp) => peerDialog.getByRole('option', { name })
-  await peerPage.locator('#aiflow').waitFor({ state: 'attached' })
+  await peerPage.locator('#pal').waitFor({ state: 'attached' })
   await peerPage.keyboard.press(shortcut)
   await peerDialog.waitFor({ state: 'visible' })
   assert.equal(await peerOption(/^Group Tabs/).count(), 0, 'The peer tab should start with Group Tabs disabled')
@@ -137,9 +137,9 @@ async function verifyExtensionLifecycle(page: Page, host: Locator, shortcut: str
   await backToCommands()
   await option(/^Group Tabs/).waitFor({ state: 'visible' })
   await select('Hello World')
-  await resultStatus.getByText('Hello from aiflow.', { exact: true }).waitFor({ state: 'visible' })
+  await resultStatus.getByText('Hello from pal.', { exact: true }).waitFor({ state: 'visible' })
   await verifyPresets()
-  assert.equal(await resultStatus.textContent(), 'Hello from aiflow.', 'Navigation should preserve the current status')
+  assert.equal(await resultStatus.textContent(), 'Hello from pal.', 'Navigation should preserve the current status')
   console.log('PASS the Group Tabs extension contains Topic and Kanban preset actions')
 
   const readCommandFontSize = async () => host.evaluate((element) => {
@@ -196,7 +196,7 @@ async function verifyExtensionLifecycle(page: Page, host: Locator, shortcut: str
       || dimensions.resultOverflow
     if (overflow) {
       console.error('Preset dialog dimensions:', dimensions)
-      await page.screenshot({ path: '/tmp/aiflow-preset-overflow.png' })
+      await page.screenshot({ path: '/tmp/pal-preset-overflow.png' })
     }
     assert.ok(
       !overflow,
@@ -543,7 +543,7 @@ async function verifyExtensionLifecycle(page: Page, host: Locator, shortcut: str
 }
 
 async function verifyProductionHost(page: Page, host: Locator, shortcut: string) {
-  assert.equal(await page.locator('#aiflow').count(), 1, 'Expected one #aiflow host')
+  assert.equal(await page.locator('#pal').count(), 1, 'Expected one #pal host')
 
   const shadowState = await host.evaluate((element) => {
     const hasOpenShadowRoot = element.shadowRoot !== null
@@ -562,12 +562,12 @@ async function verifyProductionHost(page: Page, host: Locator, shortcut: string)
   assert.equal(
     shadowState.hasOpenShadowRoot,
     false,
-    'The production #aiflow host must not expose an open Shadow root',
+    'The production #pal host must not expose an open Shadow root',
   )
   assert.equal(
     shadowState.attachErrorName,
     'NotSupportedError',
-    'The production #aiflow host must already host a closed Shadow root',
+    'The production #pal host must already host a closed Shadow root',
   )
 
   await page.keyboard.press(shortcut)
@@ -577,12 +577,12 @@ async function verifyProductionHost(page: Page, host: Locator, shortcut: string)
     'Open Shadow DOM queries must not pierce the closed production Shadow root',
   )
   await page.keyboard.press('Escape')
-  assert.equal(await page.locator('#aiflow').count(), 1, 'Production toggle must leave one #aiflow host')
-  console.log('PASS the production #aiflow host uses a closed Shadow root')
+  assert.equal(await page.locator('#pal').count(), 1, 'Production toggle must leave one #pal host')
+  console.log('PASS the production #pal host uses a closed Shadow root')
 }
 
 async function verifyChineseLocale(origin: string, extensionPath: string, shortcut: string) {
-  const userDataDir = await mkdtemp(join(tmpdir(), 'aiflow-smoke-zh-'))
+  const userDataDir = await mkdtemp(join(tmpdir(), 'pal-smoke-zh-'))
   let context: BrowserContext | undefined
   try {
     context = await chromium.launchPersistentContext(userDataDir, {
@@ -599,7 +599,7 @@ async function verifyChineseLocale(origin: string, extensionPath: string, shortc
     const pageErrors: Error[] = []
     page.on('pageerror', error => pageErrors.push(error))
     await page.goto(origin)
-    const host = page.locator('#aiflow')
+    const host = page.locator('#pal')
     await host.waitFor({ state: 'attached' })
     await page.keyboard.press(shortcut)
     const dialog = host.getByRole('dialog')
@@ -666,7 +666,7 @@ async function main() {
   const isProduction = process.argv.includes('--production')
   const server = createServer((request, response) => {
     response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' })
-    response.end('<!doctype html><html><body><h1>aiflow smoke test</h1></body></html>')
+    response.end('<!doctype html><html><body><h1>pal smoke test</h1></body></html>')
   })
   server.listen(0, '127.0.0.1')
   await once(server, 'listening')
@@ -674,7 +674,7 @@ async function main() {
   const address = server.address()
   assert(address && typeof address === 'object')
   const origin = `http://127.0.0.1:${address.port}`
-  const userDataDir = await mkdtemp(join(tmpdir(), 'aiflow-smoke-'))
+  const userDataDir = await mkdtemp(join(tmpdir(), 'pal-smoke-'))
   const extensionPath = resolve(import.meta.dirname, '..', 'extension')
   let context: BrowserContext | undefined
 
@@ -697,7 +697,7 @@ async function main() {
       console.error('Page error:', error)
     })
     await page.goto(origin)
-    const host = page.locator('#aiflow')
+    const host = page.locator('#pal')
     await host.waitFor({ state: 'attached' })
     const shortcut = process.platform === 'darwin'
       ? 'Meta+j'
@@ -763,9 +763,9 @@ async function main() {
       await hello.waitFor({ state: 'visible' })
       assert.equal(await emptyStatus.textContent(), '')
       await page.keyboard.press('Enter')
-      const result = resultStatus.getByText('Hello from aiflow.', { exact: true })
+      const result = resultStatus.getByText('Hello from pal.', { exact: true })
       await result.waitFor({ state: 'visible' })
-      assert.equal(await resultStatus.textContent(), 'Hello from aiflow.')
+      assert.equal(await resultStatus.textContent(), 'Hello from pal.')
       console.log('PASS Hello World runs from the keyboard and updates the result status')
 
       const focus = await input.evaluate((element) => {
@@ -799,8 +799,8 @@ async function main() {
 
       await page.keyboard.press(shortcut)
       await dialog.waitFor({ state: 'visible' })
-      assert.equal(await page.locator('#aiflow').count(), 1, 'Reopening should leave exactly one #aiflow host')
-      console.log('PASS reopening leaves exactly one #aiflow host')
+      assert.equal(await page.locator('#pal').count(), 1, 'Reopening should leave exactly one #pal host')
+      console.log('PASS reopening leaves exactly one #pal host')
 
       await verifyExtensionLifecycle(page, host, shortcut, worker)
       await verifyChineseLocale(origin, extensionPath, shortcut)

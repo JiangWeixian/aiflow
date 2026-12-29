@@ -2,7 +2,7 @@ import type { GroupingPreset } from './types'
 
 import { t } from '../../../i18n'
 
-export const GROUP_TABS_SETTINGS_STORAGE_KEY = 'aiflow-group-tabs-settings'
+export const GROUP_TABS_SETTINGS_STORAGE_KEY = 'pal-group-tabs-settings'
 
 export interface GroupTabsSettingsStorage {
   getPreset: () => Promise<unknown>

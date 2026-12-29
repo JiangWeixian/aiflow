@@ -14,7 +14,7 @@ export {
   WINDOW_MANAGEMENT_EXTENSION_ID,
 }
 
-export const EXTENSION_STORAGE_KEY = 'aiflow-enabled-extensions'
+export const EXTENSION_STORAGE_KEY = 'pal-enabled-extensions'
 
 export type BusinessExtensionId
   = | typeof HELLO_WORLD_EXTENSION_ID

@@ -35,7 +35,7 @@ Provide one fast, keyboard-first overlay on HTTP and HTTPS pages for searching a
 | Type in the search field | Filters visible commands live by title and keywords; displays an empty message if nothing matches. |
 | Press `ArrowUp` / `ArrowDown` | Moves selection across enabled commands and scrolls the active item into view. |
 | Press `Enter` or click a command | Executes an action command (clearing prior status first) or navigates into a sub-view/group (clearing search while keeping current status). |
-| Select **Hello World** | Displays `Hello from aiflow.` (or `来自 aiflow 的问候。` in `zh-CN`) in the command result status bar. |
+| Select **Hello World** | Displays `Hello from pal.` (or `来自 pal 的问候。` in `zh-CN`) in the command result status bar. |
 | Press `Escape` or toggle shortcut while open | Closes the palette, clears status messages, cancels active pre-mutation work, and resets navigation to the home view. |
 
 ### States
