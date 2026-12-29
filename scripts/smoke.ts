@@ -42,6 +42,32 @@ async function readDefaultPreset(worker: Worker): Promise<unknown> {
   })
 }
 
+async function readWindowSnapshot(worker: Worker): Promise<Array<{
+  id: number
+  type: string
+  tabIds: number[]
+}>> {
+  return worker.evaluate(async () => {
+    const chrome = (globalThis as unknown as {
+      chrome: {
+        windows: {
+          getAll: (options: { populate: boolean }) => Promise<Array<{
+            id?: number
+            type?: string
+            tabs?: Array<{ id?: number }>
+          }>>
+        }
+      }
+    }).chrome
+    const all = await chrome.windows.getAll({ populate: true })
+    return all.map(win => ({
+      id: win.id ?? -1,
+      type: win.type ?? 'unknown',
+      tabIds: (win.tabs ?? []).map(tab => tab.id ?? -1),
+    }))
+  })
+}
+
 async function verifyExtensionLifecycle(page: Page, host: Locator, shortcut: string, worker: Worker) {
   const dialog = host.getByRole('dialog')
   const input = dialog.locator('input')
@@ -408,6 +434,47 @@ async function verifyExtensionLifecycle(page: Page, host: Locator, shortcut: str
   await resourcePanel.getByRole('button', { name: 'Back to commands', exact: true }).click()
   await option(/^Tab Resources/).waitFor({ state: 'visible' })
   console.log('PASS Tab Resources renders real process metrics, filtering, refresh, and back navigation')
+
+  await openManage()
+  await option(/^Window Management Enable/).waitFor({ state: 'visible' })
+  await select('Window Management')
+  await option(/^Window Management Disable/).waitFor({ state: 'visible' })
+  assert.deepEqual(
+    await readEnabledExtensionIds(worker),
+    ['group-tabs', 'tab-resources', 'window-management'],
+  )
+  await backToCommands()
+  await select('Window Management')
+  await option(/^Pop Out Current Tab/).waitFor({ state: 'visible' })
+  await option(/^Dock Back to Main Window/).waitFor({ state: 'visible' })
+  await option(/^Dock All Mini Windows/).waitFor({ state: 'visible' })
+
+  const beforePopOutWindows = await readWindowSnapshot(worker)
+  await select('Pop Out Current Tab')
+  await resultStatus.getByText('Moved current tab to a side mini window.', { exact: true }).waitFor({ state: 'visible' })
+  const afterPopOutWindows = await readWindowSnapshot(worker)
+  const popupWindows = afterPopOutWindows.filter(win => win.type === 'popup')
+  assert.equal(popupWindows.length, 1, 'Pop Out Current Tab should create one real popup window')
+  assert.ok(
+    afterPopOutWindows.some(win => win.type === 'normal' && win.tabIds.length >= 1),
+    'The main normal window should remain open alongside the mini window',
+  )
+
+  await select('Dock Back to Main Window')
+  await resultStatus.getByText('Docked mini window back to the main window.', { exact: true }).waitFor({ state: 'visible' })
+  const afterDockWindows = await readWindowSnapshot(worker)
+  assert.equal(
+    afterDockWindows.filter(win => win.type === 'popup').length,
+    0,
+    'Dock Back should close the mini window and return the tab to the main window',
+  )
+  assert.equal(
+    afterDockWindows.filter(win => win.type === 'normal').length,
+    beforePopOutWindows.filter(win => win.type === 'normal').length,
+    'Dock Back should keep the original normal window count',
+  )
+  await backToCommands()
+  console.log('PASS Window Management pops out the live tab into a side popup window and docks it back')
 }
 
 async function verifyProductionHost(page: Page, host: Locator, shortcut: string) {
@@ -449,6 +516,87 @@ async function verifyProductionHost(page: Page, host: Locator, shortcut: string)
   console.log('PASS the production #aiflow host uses a closed Shadow root')
 }
 
+async function verifyChineseLocale(origin: string, extensionPath: string, shortcut: string) {
+  const userDataDir = await mkdtemp(join(tmpdir(), 'aiflow-smoke-zh-'))
+  let context: BrowserContext | undefined
+  try {
+    context = await chromium.launchPersistentContext(userDataDir, {
+      channel: 'chromium',
+      headless: true,
+      locale: 'zh-CN',
+      args: [
+        `--disable-extensions-except=${extensionPath}`,
+        `--load-extension=${extensionPath}`,
+        '--lang=zh-CN',
+      ],
+    })
+    const page = await context.newPage()
+    const pageErrors: Error[] = []
+    page.on('pageerror', error => pageErrors.push(error))
+    await page.goto(origin)
+    const host = page.locator('#aiflow')
+    await host.waitFor({ state: 'attached' })
+    await page.keyboard.press(shortcut)
+    const dialog = host.getByRole('dialog')
+    await dialog.waitFor({ state: 'visible' })
+
+    const input = dialog.locator('input')
+    const option = (name: RegExp) => dialog.getByRole('option', { name })
+    assert.equal(await input.getAttribute('placeholder'), '搜索命令…')
+    await option(/^管理扩展/).waitFor({ state: 'visible' })
+    await option(/^你好世界/).waitFor({ state: 'visible' })
+
+    // Bilingual search: English keyword finds Chinese command
+    await input.fill('Manage Extensions')
+    await option(/^管理扩展/).waitFor({ state: 'visible' })
+    await input.press('Enter')
+    await option(/^标签页分组 启用/).waitFor({ state: 'visible' })
+
+    // Enable Group Tabs and Tab Resources using English & Chinese queries
+    await input.fill('Group Tabs')
+    await input.press('Enter')
+    await option(/^标签页分组 禁用/).waitFor({ state: 'visible' })
+    await input.fill('标签页资源')
+    await input.press('Enter')
+    await option(/^标签页资源 禁用/).waitFor({ state: 'visible' })
+
+    await input.fill('返回命令列表')
+    await input.press('Enter')
+    await option(/^标签页分组/).waitFor({ state: 'visible' })
+
+    // Verify Group Tabs Settings in zh-CN
+    await input.fill('标签页分组')
+    await input.press('Enter')
+    await option(/^主题/).waitFor({ state: 'visible' })
+    await option(/^看板/).waitFor({ state: 'visible' })
+    assert.equal(await option(/^主题/).getAttribute('aria-selected'), 'true', 'Chinese Topic preset should be preselected')
+    await input.fill('Settings')
+    await input.press('Enter')
+    await dialog.getByRole('heading', { name: '选择默认分类预设', exact: true }).waitFor({ state: 'visible' })
+    await dialog.getByRole('button', { name: '返回标签页分组', exact: true }).click()
+
+    // Verify Tab Resources in zh-CN
+    await input.fill('Back to commands')
+    await input.press('Enter')
+    await input.fill('Tab Resources')
+    await input.press('Enter')
+    const resourcePanel = dialog.locator('[data-view="tab-resources"]')
+    await resourcePanel.getByRole('heading', { name: '标签页资源', exact: true }).waitFor({ state: 'visible' })
+    await resourcePanel.locator('article').first().waitFor({ state: 'visible', timeout: 15_000 })
+    assert.equal(
+      await resourcePanel.getByRole('searchbox', { name: '筛选标签页或进程 ID' }).count(),
+      1,
+      'Tab resources searchbox should render localized Chinese aria-label',
+    )
+    assert.equal(pageErrors.length, 0, `Unexpected zh-CN page errors: ${pageErrors.map(e => e.message).join('; ')}`)
+    console.log('PASS zh-CN locale renders localized UI and supports bilingual command search')
+  }
+  finally {
+    await context?.close()
+    await rm(userDataDir, { recursive: true, force: true })
+  }
+}
+
 async function main() {
   const isProduction = process.argv.includes('--production')
   const server = createServer((request, response) => {
@@ -469,9 +617,11 @@ async function main() {
     context = await chromium.launchPersistentContext(userDataDir, {
       channel: 'chromium',
       headless: true,
+      locale: 'en-US',
       args: [
         `--disable-extensions-except=${extensionPath}`,
         `--load-extension=${extensionPath}`,
+        '--lang=en-US',
       ],
     })
 
@@ -588,6 +738,7 @@ async function main() {
       console.log('PASS reopening leaves exactly one #aiflow host')
 
       await verifyExtensionLifecycle(page, host, shortcut, worker)
+      await verifyChineseLocale(origin, extensionPath, shortcut)
     }
 
     assert.equal(

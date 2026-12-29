@@ -1,5 +1,7 @@
 import type { CommandDefinition, ExtensionDefinition } from './types'
 
+import { t } from '../../i18n'
+
 export interface ExtensionStorage {
   getEnabledIds: () => Promise<unknown>
   setEnabledIds: (ids: string[]) => Promise<void>
@@ -262,7 +264,7 @@ export function createExtensionStore(
   function enable(id: string): Promise<void> {
     const definition = getOnDemandDefinition(id)
     if (!definition) {
-      setMessage(`Unknown on-demand extension ${id}`)
+      setMessage(t('extensionUnknownOnDemand', { id }))
       return Promise.resolve()
     }
 
@@ -299,7 +301,7 @@ export function createExtensionStore(
               ...current,
               enabledIds: nextEnabledIds,
               loadedCommands: nextLoaded,
-              message: `${definition.title} enabled`,
+              message: t('extensionEnabled', { title: definition.title }),
               messageVersion: current.messageVersion + 1,
             }
           })
@@ -326,7 +328,7 @@ export function createExtensionStore(
   function disable(id: string): Promise<void> {
     const definition = getOnDemandDefinition(id)
     if (!definition) {
-      setMessage(`Unknown on-demand extension ${id}`)
+      setMessage(t('extensionUnknownOnDemand', { id }))
       return Promise.resolve()
     }
 
@@ -345,7 +347,7 @@ export function createExtensionStore(
         unloadRemovedExtensions(
           new Set(nextEnabled),
           wasStored || wasEnabledLocally
-            ? `${definition.title} disabled`
+            ? t('extensionDisabled', { title: definition.title })
             : undefined,
         )
 

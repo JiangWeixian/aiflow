@@ -12,6 +12,12 @@ import {
   runBackgroundGroupTabs,
 } from './group-tabs'
 import { collectTabResources } from './tab-resources'
+import {
+  dockAllMiniWindows,
+  dockBackMiniWindow,
+  handleWindowRemoved,
+  popOutCurrentTab,
+} from './window-management'
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null
@@ -71,7 +77,17 @@ browser.runtime.onMessage.addListener((message: unknown, sender: Runtime.Message
       return cancelBackgroundGroupTabsFromMessage(message)
     case 'tab-resources':
       return collectTabResources(sender.tab?.windowId)
+    case 'window-pop-out':
+      return popOutCurrentTab(sender.tab?.id, sender.tab?.windowId)
+    case 'window-dock-back':
+      return dockBackMiniWindow(sender.tab?.id, sender.tab?.windowId)
+    case 'window-dock-all':
+      return dockAllMiniWindows()
     default:
       return undefined
   }
+})
+
+browser.windows?.onRemoved?.addListener((windowId: number) => {
+  void handleWindowRemoved(windowId)
 })

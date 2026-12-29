@@ -1,5 +1,7 @@
 import type { GroupingPreset } from './types'
 
+import { t } from '../../../i18n'
+
 export const GROUP_TABS_SETTINGS_STORAGE_KEY = 'aiflow-group-tabs-settings'
 
 export interface GroupTabsSettingsStorage {
@@ -22,9 +24,10 @@ export function parseDefaultPreset(value: unknown): GroupingPreset {
 }
 
 function defaultMessage(preset: GroupingPreset): string {
-  return `${preset === 'kanban'
-    ? 'Kanban'
-    : 'Topic'} will be used for new runs`
+  const presetLabel = preset === 'kanban'
+    ? t('presetKanban')
+    : t('presetTopic')
+  return t('settingsDefaultPresetMessage', { preset: presetLabel })
 }
 
 function messageOf(error: unknown): string {
@@ -103,7 +106,10 @@ export function createGroupTabsSettingsStore(storage: GroupTabsSettingsStorage) 
   }
 
   function setPreset(preset: GroupingPreset): Promise<void> {
-    setState({ ...state, message: 'Saving…' })
+    setState({
+      ...state,
+      message: t('settingsSaving'),
+    })
     return enqueue(async () => {
       try {
         await storage.setPreset(preset)

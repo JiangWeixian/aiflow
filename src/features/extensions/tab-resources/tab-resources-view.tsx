@@ -3,6 +3,7 @@ import type { TabResourcesState, TabResourceUsage } from './types'
 
 import { useMemo, useState } from 'react'
 
+import { formatTime, t } from '../../../i18n'
 import { formatBytes, summarizeTabResources } from './types'
 
 interface TabResourcesViewProps {
@@ -10,11 +11,6 @@ interface TabResourcesViewProps {
   onRefresh: () => void
   onBack: () => void
 }
-
-const timeFormatter = new Intl.DateTimeFormat(undefined, {
-  hour: '2-digit',
-  minute: '2-digit',
-})
 
 function formatOptionalBytes(value: number | undefined): string {
   return value === undefined
@@ -25,11 +21,11 @@ function formatOptionalBytes(value: number | undefined): string {
 const shortcutKeyClassName = 'min-w-5 rounded bg-[var(--gray4)] px-1 py-0.5 text-center text-[11px] text-[var(--gray12)]'
 
 function TabResourceRow({ usage }: { usage: TabResourceUsage }) {
-  const label = usage.title.trim() || usage.url.trim() || `Tab ${usage.tabId}`
+  const label = usage.title.trim() || usage.url.trim() || t('tabFallbackLabel', { id: usage.tabId })
   const host = usage.url.trim()
   const processLabel = usage.sharedProcess
-    ? `Shared PID ${usage.processId}`
-    : `PID ${usage.processId}`
+    ? t('tabResourcesSharedPid', { pid: usage.processId })
+    : t('tabResourcesPid', { pid: usage.processId })
 
   return (
     <article className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-1.5 border-t border-[var(--gray6)] px-5 py-3 first:border-0">
@@ -44,13 +40,13 @@ function TabResourceRow({ usage }: { usage: TabResourceUsage }) {
       <div className="col-span-full flex flex-wrap gap-x-3.5 gap-y-1 text-xs tabular-nums text-[var(--gray11)]">
         {usage.jsMemoryUsed !== undefined && (
           <span>
-            JS
+            {t('tabResourcesMetricJsShort')}
             <b className="ml-1 font-medium text-[var(--gray12)]">{formatBytes(usage.jsMemoryUsed)}</b>
           </span>
         )}
         {usage.cpu !== undefined && (
           <span>
-            CPU
+            {t('tabResourcesMetricCpu')}
             <b className="ml-1 font-medium text-[var(--gray12)]">
               {usage.cpu.toFixed(1)}
               %
@@ -59,7 +55,7 @@ function TabResourceRow({ usage }: { usage: TabResourceUsage }) {
         )}
         {usage.network !== undefined && (
           <span>
-            Net
+            {t('tabResourcesMetricNetShort')}
             <b className="ml-1 font-medium text-[var(--gray12)]">
               {formatBytes(usage.network)}
               /s
@@ -67,7 +63,7 @@ function TabResourceRow({ usage }: { usage: TabResourceUsage }) {
           </span>
         )}
         {usage.jsMemoryUsed === undefined && usage.cpu === undefined && usage.network === undefined && (
-          <span>Metrics unavailable</span>
+          <span>{t('tabResourcesMetricsUnavailable')}</span>
         )}
       </div>
     </article>
@@ -92,10 +88,28 @@ export function TabResourcesView({ state, onRefresh, onBack }: TabResourcesViewP
   }, [filter, usages])
 
   const updatedLabel = refreshing || loading
-    ? 'Refreshing…'
+    ? t('tabResourcesRefreshing')
     : 'updatedAt' in state
-      ? `Updated ${timeFormatter.format(state.updatedAt)}`
-      : 'Process-level metrics'
+      ? t('tabResourcesUpdatedAt', {
+          time: formatTime(state.updatedAt),
+        })
+      : t('tabResourcesProcessLevelMetrics')
+
+  const subtitle = t('tabResourcesSubtitle', {
+    tabs: t(summary.tabCount === 1
+      ? 'tabCountOne'
+      : 'tabCountOther', { count: summary.tabCount }),
+    processes: t(
+      summary.processCount === 1
+        ? 'rendererProcessCountOne'
+        : 'rendererProcessCountOther',
+      { count: summary.processCount },
+    ),
+  })
+
+  const refreshLabel = refreshing || loading
+    ? t('tabResourcesRefreshing')
+    : t('tabResourcesRefresh')
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto text-[var(--gray12)]" data-view="tab-resources">
@@ -109,8 +123,8 @@ export function TabResourcesView({ state, onRefresh, onBack }: TabResourcesViewP
           type="search"
           value={filter}
           onChange={event => setFilter(event.target.value)}
-          placeholder="Filter tabs or process IDs"
-          aria-label="Filter tabs or process IDs"
+          placeholder={t('tabResourcesFilterPlaceholder')}
+          aria-label={t('tabResourcesFilterPlaceholder')}
           disabled={loading}
         />
       </div>
@@ -120,63 +134,41 @@ export function TabResourcesView({ state, onRefresh, onBack }: TabResourcesViewP
           <button
             className="-ml-2 inline-flex h-8 w-8 items-center justify-center rounded-md text-[var(--gray11)] hover:bg-[var(--gray4)] hover:text-[var(--gray12)] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--blue9)]"
             type="button"
-            aria-label="Back to commands"
-            title="Back to commands"
+            aria-label={t('backToCommands')}
+            title={t('backToCommands')}
             onClick={onBack}
           >
             <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6" /></svg>
           </button>
-          <span className="mb-1.5 mt-3 block text-[11px] font-semibold uppercase tracking-wider text-[var(--gray9)]">aiflow</span>
-          <h1 className="text-xl font-semibold leading-tight">Tab resources</h1>
-          <p className="mt-1.5 text-[13px] text-[var(--gray11)]">
-            {summary.tabCount}
-            {' '}
-            {summary.tabCount === 1
-              ? 'tab'
-              : 'tabs'}
-            {' '}
-            across
-            {' '}
-            {summary.processCount}
-            {' '}
-            renderer
-            {' '}
-            {summary.processCount === 1
-              ? 'process'
-              : 'processes'}
-          </p>
+          <span className="mb-1.5 mt-3 block text-[11px] font-semibold uppercase tracking-wider text-[var(--gray9)]">{t('extName')}</span>
+          <h1 className="text-xl font-semibold leading-tight">{t('tabResourcesHeading')}</h1>
+          <p className="mt-1.5 text-[13px] text-[var(--gray11)]">{subtitle}</p>
         </div>
         <button
           className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-[var(--gray6)] bg-[var(--gray2)] transition-transform duration-150 hover:bg-[var(--gray4)] active:scale-95 disabled:cursor-default disabled:text-[var(--gray9)] disabled:transform-none motion-reduce:transform-none"
           type="button"
-          aria-label={refreshing || loading
-            ? 'Refreshing…'
-            : 'Refresh'}
+          aria-label={refreshLabel}
           aria-busy={refreshing || loading}
-          title="Refresh"
+          title={t('tabResourcesRefresh')}
           onClick={onRefresh}
           disabled={loading || refreshing}
         >
           <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20 11a8.1 8.1 0 0 0-15.5-2M4 4v5h5M4 13a8.1 8.1 0 0 0 15.5 2M20 20v-5h-5" /></svg>
-          <span className="sr-only">
-            {refreshing || loading
-              ? 'Refreshing…'
-              : 'Refresh'}
-          </span>
+          <span className="sr-only">{refreshLabel}</span>
         </button>
       </header>
 
-      <section className="mx-5 mb-4 grid shrink-0 grid-cols-4 divide-x divide-[var(--gray6)] rounded-lg border border-[var(--gray6)] bg-[var(--gray2)] max-[35rem]:grid-cols-2 max-[35rem]:divide-x-0 max-[35rem]:[&>*:nth-child(even)]:border-l max-[35rem]:[&>*:nth-child(n+3)]:border-t max-[35rem]:[&>*]:border-[var(--gray6)]" aria-label="Resource summary">
+      <section className="mx-5 mb-4 grid shrink-0 grid-cols-4 divide-x divide-[var(--gray6)] rounded-lg border border-[var(--gray6)] bg-[var(--gray2)] max-[35rem]:grid-cols-2 max-[35rem]:divide-x-0 max-[35rem]:[&>*:nth-child(even)]:border-l max-[35rem]:[&>*:nth-child(n+3)]:border-t max-[35rem]:[&>*]:border-[var(--gray6)]" aria-label={t('tabResourcesSummaryAriaLabel')}>
         <div className="min-w-0 p-3.5">
-          <span className="mb-1.5 block text-[11px] text-[var(--gray11)]">Private memory</span>
+          <span className="mb-1.5 block text-[11px] text-[var(--gray11)]">{t('tabResourcesPrivateMemory')}</span>
           <strong className="block text-[17px] font-semibold tabular-nums">{formatOptionalBytes(summary.privateMemory)}</strong>
         </div>
         <div className="min-w-0 p-3.5">
-          <span className="mb-1.5 block text-[11px] text-[var(--gray11)]">JavaScript</span>
+          <span className="mb-1.5 block text-[11px] text-[var(--gray11)]">{t('tabResourcesJavaScript')}</span>
           <strong className="block text-[17px] font-semibold tabular-nums">{formatOptionalBytes(summary.jsMemoryUsed)}</strong>
         </div>
         <div className="min-w-0 p-3.5">
-          <span className="mb-1.5 block text-[11px] text-[var(--gray11)]">CPU</span>
+          <span className="mb-1.5 block text-[11px] text-[var(--gray11)]">{t('tabResourcesMetricCpu')}</span>
           <strong className="block text-[17px] font-semibold tabular-nums">
             {summary.cpu === undefined
               ? '—'
@@ -184,7 +176,7 @@ export function TabResourcesView({ state, onRefresh, onBack }: TabResourcesViewP
           </strong>
         </div>
         <div className="min-w-0 p-3.5">
-          <span className="mb-1.5 block text-[11px] text-[var(--gray11)]">Network</span>
+          <span className="mb-1.5 block text-[11px] text-[var(--gray11)]">{t('tabResourcesNetwork')}</span>
           <strong className="block text-[17px] font-semibold tabular-nums">
             {summary.network === undefined
               ? '—'
@@ -194,20 +186,20 @@ export function TabResourcesView({ state, onRefresh, onBack }: TabResourcesViewP
       </section>
 
       <div className="flex shrink-0 justify-between px-5 pb-2 text-[11px] font-medium uppercase tracking-wide text-[var(--gray9)]">
-        <span>Tab and process</span>
-        <span>Process private</span>
+        <span>{t('tabResourcesColumnTabAndProcess')}</span>
+        <span>{t('tabResourcesColumnProcessPrivate')}</span>
       </div>
       {state.status === 'error' && <div className="border-t border-[var(--gray6)] bg-[var(--gray3)] px-5 py-2.5 text-sm leading-normal text-[var(--gray12)] break-words" role="alert">{state.message}</div>}
       {loading
         ? (
-            <div className="flex min-h-20 items-center justify-center border-t border-[var(--gray6)] px-5 py-4 text-center text-[var(--gray11)]" role="status">Collecting tab resources…</div>
+            <div className="flex min-h-20 items-center justify-center border-t border-[var(--gray6)] px-5 py-4 text-center text-[var(--gray11)]" role="status">{t('tabResourcesCollecting')}</div>
           )
         : visibleUsages.length === 0
           ? (
               <div className="flex min-h-20 items-center justify-center border-t border-[var(--gray6)] px-5 py-4 text-center text-[var(--gray11)]">
                 {usages.length === 0
-                  ? 'No tabs found in the current window.'
-                  : 'No tabs or processes match this filter.'}
+                  ? t('tabResourcesEmptyWindow')
+                  : t('tabResourcesEmptyFilter')}
               </div>
             )
           : (
@@ -221,8 +213,8 @@ export function TabResourcesView({ state, onRefresh, onBack }: TabResourcesViewP
           <span className="h-1.5 w-1.5 rounded-full bg-[#4ade80]" />
           {updatedLabel}
         </span>
-        <span className="flex items-center gap-1.5">Process-level · shared values are not additive</span>
-        <div className="ml-auto flex gap-1" role="group" aria-label="Keyboard shortcuts">
+        <span className="flex items-center gap-1.5">{t('tabResourcesFooterNote')}</span>
+        <div className="ml-auto flex gap-1" role="group" aria-label={t('keyboardShortcutsAriaLabel')}>
           <kbd className={shortcutKeyClassName}>esc</kbd>
           <kbd className={shortcutKeyClassName}>↑</kbd>
           <kbd className={shortcutKeyClassName}>↓</kbd>

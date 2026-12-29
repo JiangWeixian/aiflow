@@ -3,6 +3,7 @@ import type {
   ActionCommandDefinition,
   CommandDefinition,
   ExtensionDefinition,
+  ExtensionSource,
 } from '../../features/extensions/types'
 import * as Dialog from '@radix-ui/react-dialog'
 
@@ -15,6 +16,9 @@ import { useGroupTabsSettings } from '../../features/extensions/group-tabs/use-g
 import { TAB_RESOURCES_EXTENSION_ID } from '../../features/extensions/tab-resources'
 import { TabResourcesView } from '../../features/extensions/tab-resources/tab-resources-view'
 import { useTabResources } from '../../features/extensions/tab-resources/use-tab-resources'
+import { WINDOW_MANAGEMENT_EXTENSION_ID } from '../../features/extensions/window-management'
+import { useWindowManagement } from '../../features/extensions/window-management/use-window-management'
+import { t } from '../../i18n'
 import { useExtensionRegistry } from './use-extension-registry'
 
 type PaletteView
@@ -39,6 +43,26 @@ function isGroupTabsPresetAction(command: CommandDefinition): boolean {
   return command.kind === 'action' && command.id.startsWith(`${GROUP_TABS_EXTENSION_ID}:`)
 }
 
+function isWindowManagementAction(command: CommandDefinition): boolean {
+  return command.kind === 'action' && command.id.startsWith(`${WINDOW_MANAGEMENT_EXTENSION_ID}:`)
+}
+
+function formatSourceLabel(source: ExtensionSource): string {
+  return source === 'built-in'
+    ? t('sourceBuiltIn')
+    : t('sourceOnDemand')
+}
+
+function bilingualKeywords(title: string, aliases?: readonly string[]): string[] | undefined {
+  if (!aliases || aliases.length === 0)
+    return undefined
+  const normalizedTitle = title.trim().toLowerCase()
+  const extra = aliases.filter(alias => alias.trim().toLowerCase() !== normalizedTitle)
+  return extra.length > 0
+    ? extra
+    : undefined
+}
+
 export function CommandPalette(): React.JSX.Element {
   const [open, setOpen] = useState(false)
   const [status, setStatus] = useState('')
@@ -56,11 +80,17 @@ export function CommandPalette(): React.JSX.Element {
   const { groupingActive, runGroupTabs, cancelGroupRun } = useGroupTabs(setCommandStatus)
   const { state: tabResourcesState, runTabResources, cancelTabResources } = useTabResources()
   const {
+    windowActionActive,
+    popOutCurrentTab,
+    dockBackMiniWindow,
+    dockAllMiniWindows,
+  } = useWindowManagement(setCommandStatus)
+  const {
     preset: defaultPreset,
     message: groupTabsSettingsMessage,
     setDefaultPreset,
   } = useGroupTabsSettings()
-  const onHello = useCallback(() => setCommandStatus('Hello from aiflow.'), [setCommandStatus])
+  const onHello = useCallback(() => setCommandStatus(t('helloWorldMessage')), [setCommandStatus])
   const { view, search } = navigation
 
   const navigate = useCallback((nextView: PaletteView) => {
@@ -85,7 +115,15 @@ export function CommandPalette(): React.JSX.Element {
     toggleExtension,
     clearExtensionMessage,
     subscribeStore,
-  } = useExtensionRegistry(onHello, runGroupTabs, openGroupTabsSettings, openTabResources)
+  } = useExtensionRegistry(
+    onHello,
+    runGroupTabs,
+    openGroupTabsSettings,
+    openTabResources,
+    popOutCurrentTab,
+    dockBackMiniWindow,
+    dockAllMiniWindows,
+  )
 
   const setSearch = useCallback((nextSearch: string) => {
     setNavigation(current => (
@@ -189,16 +227,18 @@ export function CommandPalette(): React.JSX.Element {
   const manageCommand: ActionCommandDefinition = {
     kind: 'action',
     id: 'manage-extensions',
-    title: 'Manage Extensions',
+    title: t('manageExtensionsTitle'),
     source: 'built-in',
+    keywords: ['Manage Extensions'],
     run: () => navigate({ kind: 'manage' }),
   }
 
   const backCommand: ActionCommandDefinition = {
     kind: 'action',
     id: 'back-to-commands',
-    title: 'Back to commands',
+    title: t('backToCommands'),
     source: 'built-in',
+    keywords: ['Back to commands'],
     run: () => navigate({ kind: 'home' }),
   }
 
@@ -208,27 +248,31 @@ export function CommandPalette(): React.JSX.Element {
         key={command.id}
         className={commandItemClassName}
         value={command.title}
+        keywords={bilingualKeywords(command.title, command.keywords)}
         disabled={Boolean(command.disabled)}
         onSelect={command.run}
       >
         <span>{command.title}</span>
         <span className={commandMetaClassName} cmdk-raycast-meta="">
           {command.id === `group-tabs:${defaultPreset}`
-            ? 'Default'
-            : command.source}
+            ? t('badgeDefault')
+            : formatSourceLabel(command.source)}
         </span>
       </Command.Item>
     )
   }
 
   function renderCommandItem(command: CommandDefinition) {
-    const disabled = Boolean(command.disabled) || (groupingActive && isGroupTabsPresetAction(command))
+    const disabled = Boolean(command.disabled)
+      || (groupingActive && isGroupTabsPresetAction(command))
+      || (windowActionActive && isWindowManagementAction(command))
 
     return (
       <Command.Item
         key={command.id}
         className={commandItemClassName}
         value={command.title}
+        keywords={bilingualKeywords(command.title, command.keywords)}
         disabled={disabled}
         onSelect={() => {
           if (command.kind === 'group') {
@@ -243,8 +287,8 @@ export function CommandPalette(): React.JSX.Element {
         <span>{command.title}</span>
         <span className={commandMetaClassName} cmdk-raycast-meta="">
           {command.id === `group-tabs:${defaultPreset}`
-            ? 'Default'
-            : command.source}
+            ? t('badgeDefault')
+            : formatSourceLabel(command.source)}
         </span>
       </Command.Item>
     )
@@ -254,25 +298,39 @@ export function CommandPalette(): React.JSX.Element {
     const enabled = enabledIds.includes(extension.id)
     const loading = loadingIds.includes(extension.id)
     const actionLabel = loading
-      ? enabled ? 'Disabling…' : 'Enabling…'
-      : enabled ? 'Disable' : 'Enable'
+      ? enabled
+        ? t('statusDisabling')
+        : t('statusEnabling')
+      : enabled
+        ? t('actionDisable')
+        : t('actionEnable')
     const meta = loading
-      ? enabled ? 'Disabling…' : 'Enabling…'
-      : enabled ? 'Enabled' : 'Not enabled'
+      ? enabled
+        ? t('statusDisabling')
+        : t('statusEnabling')
+      : enabled
+        ? t('statusEnabled')
+        : t('statusNotEnabled')
 
     return (
       <Command.Item
         key={extension.id}
         className={commandItemClassName}
         value={extension.title}
-        keywords={['enable', 'disable']}
+        keywords={bilingualKeywords(extension.title, [
+          ...(extension.keywords ?? []),
+          'enable',
+          'disable',
+          '启用',
+          '禁用',
+        ])}
         disabled={loading}
         onSelect={() => {
           clearStatus()
           void toggleExtension(extension.id)
         }}
       >
-        <span>{`${extension.title} ${actionLabel}`}</span>
+        <span>{t('manageExtensionItemLabel', { title: extension.title, action: actionLabel })}</span>
         <span className={commandMetaClassName} cmdk-raycast-meta="">{meta}</span>
       </Command.Item>
     )
@@ -337,11 +395,11 @@ export function CommandPalette(): React.JSX.Element {
         <Dialog.Portal container={portalContainer}>
           <Dialog.Overlay className="pointer-events-auto fixed inset-0 z-0 bg-black/25 backdrop-blur-[2px]" />
           <Dialog.Content className="pointer-events-auto fixed top-[15vh] left-1/2 z-[1] w-[min(40rem,calc(100vw-2rem))] max-h-[calc(100vh-var(--page-top)-1rem)] -translate-x-1/2 outline-none" aria-describedby={undefined}>
-            <Dialog.Title className="sr-only">aiflow</Dialog.Title>
+            <Dialog.Title className="sr-only">{t('extName')}</Dialog.Title>
             <>
               {activeView.kind === 'resources'
                 ? (
-                    <Command className={commandRootClassName} label="Tab Resources">
+                    <Command className={commandRootClassName} label={t('tabResourcesTitle')}>
                       <TabResourcesView
                         state={tabResourcesState}
                         onRefresh={runTabResources}
@@ -351,7 +409,7 @@ export function CommandPalette(): React.JSX.Element {
                   )
                 : activeView.kind === 'group-tabs-settings'
                   ? (
-                      <Command className={commandRootClassName} label="Group Tabs Settings">
+                      <Command className={commandRootClassName} label={t('groupTabsSettingsTitle')}>
                         <GroupTabsSettingsView
                           preset={defaultPreset}
                           message={groupTabsSettingsMessage}
@@ -363,45 +421,45 @@ export function CommandPalette(): React.JSX.Element {
                   : (
                       <Command
                         className={commandRootClassName}
-                        label="Commands"
-                        defaultValue={activeView.kind === 'group'
+                        label={t('commandsLabel')}
+                        defaultValue={activeView.kind === 'group' && activeView.commandId === GROUP_TABS_EXTENSION_ID
                           ? defaultPreset === 'kanban'
-                            ? 'Kanban'
-                            : 'Topic'
+                            ? t('presetKanban')
+                            : t('presetTopic')
                           : undefined}
                         key={activeView.kind === 'group'
-                          ? `group:${defaultPreset}`
+                          ? `group:${activeView.commandId}:${defaultPreset}`
                           : activeView.kind}
                       >
                         <Command.Input
                           className={commandInputClassName}
-                          aria-label="Search commands"
-                          placeholder="Search commands..."
+                          aria-label={t('searchCommandsAriaLabel')}
+                          placeholder={t('searchCommandsPlaceholder')}
                           value={search}
                           onValueChange={setSearch}
                         />
                         <hr className="m-0 block h-px w-full shrink-0 border-0 bg-[var(--gray6)]" cmdk-raycast-loader="" />
-                        <Command.List className={commandListClassName} aria-label="Commands">
-                          <div role="status" aria-label="Command status">
-                            <Command.Empty className="flex min-h-16 items-center justify-center px-2 py-3 text-sm text-[var(--gray11)]">No commands found.</Command.Empty>
+                        <Command.List className={commandListClassName} aria-label={t('commandsLabel')}>
+                          <div role="status" aria-label={t('commandStatusAriaLabel')}>
+                            <Command.Empty className="flex min-h-16 items-center justify-center px-2 py-3 text-sm text-[var(--gray11)]">{t('noCommandsFound')}</Command.Empty>
                           </div>
                           {builtInItems.length > 0 && (
-                            <Command.Group className={commandGroupClassName} heading="Built-in">
+                            <Command.Group className={commandGroupClassName} heading={t('groupBuiltIn')}>
                               {builtInItems}
                             </Command.Group>
                           )}
                           {onDemandItems.length > 0 && (
-                            <Command.Group className={commandGroupClassName} heading="On-demand">
+                            <Command.Group className={commandGroupClassName} heading={t('groupOnDemand')}>
                               {onDemandItems}
                             </Command.Group>
                           )}
                         </Command.List>
-                        <p className={resultClassName} role="status" aria-label="Command result">
+                        <p className={resultClassName} role="status" aria-label={t('commandResultAriaLabel')}>
                           {status}
                         </p>
                         <div className={footerClassName} cmdk-raycast-footer="">
-                          <span className={footerMetaClassName} cmdk-raycast-meta="">Commands</span>
-                          <div className="ml-auto flex max-w-full flex-wrap items-center gap-1" role="group" aria-label="Keyboard shortcuts">
+                          <span className={footerMetaClassName} cmdk-raycast-meta="">{t('commandsLabel')}</span>
+                          <div className="ml-auto flex max-w-full flex-wrap items-center gap-1" role="group" aria-label={t('keyboardShortcutsAriaLabel')}>
                             <kbd className={shortcutKeyClassName}>esc</kbd>
                             <kbd className={shortcutKeyClassName}>↑</kbd>
                             <kbd className={shortcutKeyClassName}>↓</kbd>

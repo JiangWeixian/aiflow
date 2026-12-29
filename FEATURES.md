@@ -1,0 +1,292 @@
+# Features
+
+This document expands the product scope in [PRODUCT.md](PRODUCT.md) into user-visible functional specifications, states, and acceptance checks. Implementation details live in [ARCHITECTURE.md](ARCHITECTURE.md).
+
+## Feature Map
+
+| Feature | User Need | Status | Source |
+| --- | --- | --- | --- |
+| Command Palette | Open, search, and run browser commands from any HTTP/HTTPS page with the keyboard. | Current | `src/contentScripts/components/command-palette.tsx`, `scripts/smoke.ts` |
+| On-Demand Extension Management | Enable or disable optional workflows without cluttering the default command list. | Current | `src/features/extensions/registry.ts`, `src/features/extensions/store.ts`, `test/extensions.test.ts` |
+| Group Tabs | Organize the current window's tabs into native Chrome tab groups via local AI. | Current | `src/features/extensions/group-tabs/`, `scripts/smoke-tab-groups.ts` |
+| Group Tabs Settings | Choose and persist the default classification preset for Group Tabs. | Current | `src/features/extensions/group-tabs/group-tabs-settings-view.tsx`, `test/group-tabs-settings.test.ts` |
+| Tab Resources | Inspect current-window tab and renderer-process memory, JS heap, CPU, and network usage. | Current | `src/features/extensions/tab-resources/`, `test/tab-resources.test.ts` |
+| Window Management | Pop live tabs into unlimited side mini windows and dock one or all back to the main window. | Current | `src/features/extensions/window-management/`, `src/background/window-management.ts`, `test/window-management.test.ts` |
+| Localization (`en` / `zh-CN`) | Use the extension in English or Simplified Chinese based on browser language while keeping bilingual command search. | Current | `src/i18n/`, `test/i18n.test.ts`, `scripts/smoke.ts` |
+| Immersive Webpage Translation | Translate webpage paragraphs inline in bilingual view using Chrome Built-in AI. | Open | Candidate under discussion; not yet accepted into product scope |
+
+## Feature: Command Palette
+
+### Purpose
+
+Provide one fast, keyboard-first overlay on HTTP and HTTPS pages for searching and executing commands without leaving the current page.
+
+### Entry Points
+
+- `Command+J` on macOS (exact modifier match; `Shift`, `Alt`, or `Control` combinations do not trigger).
+- `Control+J` on non-macOS platforms (exact modifier match; `Shift`, `Alt`, or `Meta` combinations do not trigger).
+
+### User Actions
+
+| Action | Expected Behavior |
+| --- | --- |
+| Press toggle shortcut while closed | Opens the centered palette with search input focused and displays available commands grouped under **Built-in** and **On-demand**. |
+| Type in the search field | Filters visible commands live by title and keywords; displays an empty message if nothing matches. |
+| Press `ArrowUp` / `ArrowDown` | Moves selection across enabled commands and scrolls the active item into view. |
+| Press `Enter` or click a command | Executes an action command (clearing prior status first) or navigates into a sub-view/group (clearing search while keeping current status). |
+| Select **Hello World** | Displays `Hello from aiflow.` (or `来自 aiflow 的问候。` in `zh-CN`) in the command result status bar. |
+| Press `Escape` or toggle shortcut while open | Closes the palette, clears status messages, cancels active pre-mutation work, and resets navigation to the home view. |
+
+### States
+
+| State | Expected Behavior |
+| --- | --- |
+| Default (initial open) | Shows **Hello World** and **Manage Extensions** under **Built-in**; hides the **On-demand** group heading when no on-demand extension is enabled. |
+| Empty filter | Displays `No commands found.` (`未找到匹配的命令。`) in the status container while keeping the input and footer usable. |
+| Result / Status active | Renders command feedback in a scrollable status region above the footer; hides the region when empty. |
+| Scaled text / narrow viewport | Fits within viewports down to `320x667` at `200%` root font size without horizontal overflow or clipped keycaps. |
+
+### Out of Scope
+
+- Running on restricted browser URLs (`chrome://`, Chrome Web Store, `file://`).
+- Toolbar popup UI or standalone browser options pages.
+
+### Acceptance Checks
+
+- [ ] `Command+J` (macOS) or `Control+J` (other platforms) opens and closes the palette; modified variants (`Shift+`, `Alt+`, wrong-platform modifier) do nothing.
+- [ ] Reopening the palette leaves only one overlay host attached to the page.
+- [ ] Keyboard focus outline is visible on the search input.
+- [ ] The footer sits flush with the bottom edge of the dialog with no bottom padding gap.
+
+## Feature: On-Demand Extension Management
+
+### Purpose
+
+Allow users to enable optional extensions when needed and disable them to keep the home command list focused.
+
+### Entry Points
+
+- Select **Manage Extensions** (`管理扩展`) from the home command list.
+
+### User Actions
+
+| Action | Expected Behavior |
+| --- | --- |
+| Open **Manage Extensions** | Clears search, shows **Back to commands**, and lists on-demand extensions (**Group Tabs**, **Tab Resources**, **Window Management**) with current `Enable` / `Disable` state. |
+| Select an extension to enable | Loads the extension, persists its ID to local extension storage, updates its status to `Enabled` (`已启用`), shows `<Title> enabled`, and adds it to the home view on this tab and all already-open tabs. |
+| Select an extension to disable | Removes its ID from storage, updates its status to `Not enabled` (`未启用`), shows `<Title> disabled`, and removes it from the home view across tabs. If a peer tab is currently inside that extension's sub-view, that peer tab returns to the home view and clears search. |
+| Select **Back to commands** | Returns to the home view and clears search. |
+
+### States
+
+| State | Expected Behavior |
+| --- | --- |
+| Loading (`Enabling…` / `Disabling…`) | Disables the item being toggled so duplicate clicks are ignored until storage and loading complete. |
+| Restored after refresh | Reloading a page restores previously enabled extensions from extension storage automatically. |
+| Error | Surfaces load or storage errors in the command result area without corrupting already-enabled extensions. |
+
+### Out of Scope
+
+- Installing third-party remote plugins at runtime.
+- Cancelling an already-running tab-grouping job when disabling **Group Tabs**.
+
+### Acceptance Checks
+
+- [ ] **Group Tabs** and **Tab Resources** are absent from the home view before being enabled.
+- [ ] Enabling an extension persists across page reloads and synchronizes immediately to an already-open peer tab.
+- [ ] Disabling removes the extension from storage, the home view, and peer tabs; re-enabling restores the same commands cleanly.
+
+## Feature: Group Tabs
+
+### Purpose
+
+Classify all open tabs in the current browser window into native Chrome tab groups using on-device AI.
+
+### Entry Points
+
+- Enable **Group Tabs** in **Manage Extensions**, return to the home view, and select **Group Tabs** (`标签页分组`).
+
+### User Actions
+
+| Action | Expected Behavior |
+| --- | --- |
+| Open **Group Tabs** | Clears search and lists **Back to commands**, **Topic**, **Kanban**, and **Settings**, placing the saved default preset first and preselected. |
+| Run **Topic** | Classifies all current-window tabs into concise inferred topic groups and applies native Chrome tab groups. |
+| Run **Kanban** | Classifies all current-window tabs into built-in `To Do`, `In Progress`, and `Done` native Chrome tab groups, omitting empty states. |
+| Close palette during classification | Cancels the in-flight prompt or download before native tab groups are modified and clears the status message. |
+
+### States
+
+| State | Expected Behavior |
+| --- | --- |
+| Checking | Reports checking tabs, on-device AI availability, or background fallback availability. |
+| Downloading | Displays model download progress (`0%` to `100%`) when the local model is `downloadable` or `downloading`. |
+| Grouping / Applying | Disables preset commands while a run is active and reports progress until native groups finish applying. |
+| Success | Reports exact tab count, group count, and unpinned pinned-tab count; reuses matching existing group titles idempotently on repeated runs. |
+| Page-blocked fallback | When the page context fails or blocks `LanguageModel` via Permissions Policy, automatically falls back to the background service worker only if the background model is already `available`. |
+| Unavailable / Error | Reports a clear error before mutating any tabs when the device lacks on-device AI, prompt size exceeds the context window, the plan is invalid, or tabs changed during classification. |
+
+### Out of Scope
+
+- Grouping tabs across multiple browser windows at once.
+- Custom Kanban column names, saved custom prompts, or a standalone Kanban board page.
+- Keeping pinned tabs pinned when grouped (pinned tabs are included and unpinned by Chrome).
+
+### Acceptance Checks
+
+- [ ] Both **Topic** and **Kanban** group all tabs in the current window into native Chrome tab groups and report accurate counts.
+- [ ] Re-running with the same plan reuses existing native groups without duplicating titles or changing membership.
+- [ ] Closing the palette during a delayed model run cancels execution and leaves native groups unchanged.
+- [ ] When on-device AI is unavailable, an error is reported and native groups remain unchanged.
+
+## Feature: Group Tabs Settings
+
+### Purpose
+
+Let users configure which Group Tabs preset is preselected by default without leaving the command palette.
+
+### Entry Points
+
+- Open **Group Tabs** and select **Settings** (`设置`).
+
+### User Actions
+
+| Action | Expected Behavior |
+| --- | --- |
+| Select **Topic** or **Kanban** radio option | Immediately saves the choice (`Saving…` -> `<Preset> will be used for new runs`), marks the active card with a `Default` badge, and synchronizes across open tabs. |
+| Click **Restore default** | Resets the default preset to **Topic**; disabled when **Topic** is already active. |
+| Click icon-only Back button | Returns to the **Group Tabs** command list with the saved default preset preselected. |
+
+### States
+
+| State | Expected Behavior |
+| --- | --- |
+| Default | **Topic** is selected and **Restore default** is disabled. |
+| Saving | Displays `Saving…` (`正在保存…`) while queuing sequential storage writes so rapid selections preserve the final choice. |
+| Error | Keeps the previous preset and displays the storage error message in the status line. |
+| Scrollable / narrow viewport | Displays informational built-in behavior rows and keeps the bottom footer reachable by scrolling. |
+
+### Out of Scope
+
+- Making fixed behaviors (pinned tab handling, close cancellation, background fallback policy) configurable.
+
+### Acceptance Checks
+
+- [ ] Selecting **Kanban** persists across page reloads and preselects **Kanban** when opening **Group Tabs**.
+- [ ] Clicking **Restore default** reverts to **Topic**, updates storage, and preselects **Topic** after reload.
+- [ ] The footer sits flush with the bottom edge of the dialog and stays reachable by scrolling.
+
+## Feature: Tab Resources
+
+### Purpose
+
+Give users an in-palette view of current-window tab resource consumption with accurate process-level accounting.
+
+### Entry Points
+
+- Enable **Tab Resources** in **Manage Extensions**, return to the home view, and select **Tab Resources** (`标签页资源`).
+
+### User Actions
+
+| Action | Expected Behavior |
+| --- | --- |
+| Open **Tab Resources** | Fetches current-window tabs and Chrome process metrics, renders a 4-metric deduplicated summary (`Private memory`, `JavaScript`, `CPU`, `Network`), and lists per-tab rows. |
+| Type in the top filter box | Filters tab rows live by tab title, URL, or process ID. |
+| Click icon-only **Refresh** button | Re-collects metrics while keeping existing rows visible (`aria-busy="true"`, button disabled during refresh) and updates the footer timestamp. |
+| Click icon-only **Back** button | Cancels any pending resource request and returns to the home command list. |
+
+### States
+
+| State | Expected Behavior |
+| --- | --- |
+| Loading (initial) | Disables the filter input and Refresh button, shows `Collecting tab resources…` (`正在收集标签页资源…`). |
+| Refreshing | Keeps previous rows visible while showing `Refreshing…` (`正在刷新…`) in the footer and button label. |
+| Shared renderer process | Highlights shared PIDs (`Shared PID <n>` / `共享 PID <n>`) per tab and counts each process only once in the summary cards. |
+| Empty (window or filter) | Displays distinct empty messages for no tabs in the window vs. no matches for the active filter. |
+| Error / API unavailable | Shows an alert banner inside the panel (e.g., when `chrome.processes` is unavailable) while keeping Back and Refresh controls usable. |
+
+### Out of Scope
+
+- Killing or discarding tabs directly from the resource view.
+- Continuous background polling while the resource view is closed.
+
+### Acceptance Checks
+
+- [ ] The search input is the first element in the view, and the search icon aligns vertically with the input text.
+- [ ] Filtering updates visible rows and shows the no-match state when nothing matches; clearing restores rows.
+- [ ] Shared-process tabs are labeled as shared and are not double-counted in summary totals.
+- [ ] At `320x667` and `2560x800` with `200%` text, controls do not overlap, text does not overflow horizontally, and the footer stays flush and reachable.
+
+## Feature: Window Management
+
+### Purpose
+
+Let users detach one or more live webpages into side mini windows so they can browse other tabs simultaneously, then dock those pages back into the main browser window without losing state.
+
+### Entry Points
+
+- Enable **Window Management** (`窗口管理`) in **Manage Extensions**, return to the home view, and select **Window Management**.
+
+### User Actions
+
+| Action | Expected Behavior |
+| --- | --- |
+| Select **Pop Out Current Tab** | Tiles the main window to the left on the first pop-out, moves the live tab into a right-side `popup` window without reloading, and records original window bounds. Additional pop-outs cascade on the right with no limit on open mini windows. |
+| Select **Dock Back to Main Window** | When run inside a mini window, returns that tab to its original window and index. When run from a main window, returns the most recently popped-out mini window for that window. Restores main-window bounds once its last mini window returns. |
+| Select **Dock All Mini Windows** | Returns every managed mini window to its original window (or a normal window if its original window was closed) and restores saved main-window bounds. |
+
+### States
+
+| State | Expected Behavior |
+| --- | --- |
+| Single-tab main window | Opens a replacement tab in the main window before moving the current tab out so the main browser window stays open. |
+| Already in a mini window | Reports that the tab is already in a mini window without creating nested popups. |
+| Pinned tab popped out | Moves the tab into the mini window cleanly and restores its pinned state upon docking back. |
+| Original window closed | Promotes the docked tab into a new normal browser window so the page is not lost. |
+| Manual mini-window close | Clears the closed mini window from session state and restores untouched main-window bounds if it was the last mini window for that main window. |
+| No active mini window | Reports `No mini window to dock back.` (`当前没有可放回的小窗。`). |
+
+### Out of Scope
+
+- Forcing OS-level always-on-top windows above maximized windows via iframe header stripping.
+
+### Acceptance Checks
+
+- [ ] Popping out a tab creates a real native `popup` window containing the same live tab without reloading and keeps the main window open.
+- [ ] Popping out multiple tabs creates multiple independent mini windows without replacing earlier ones.
+- [ ] Docking back from either the mini window or main window returns the tab and restores original main-window bounds after the last mini window docks back.
+- [ ] Docking all mini windows returns all open mini windows in one action.
+
+## Feature: Localization (`en` / `zh-CN`)
+
+### Purpose
+
+Present the extension in the user's Chrome UI language while preserving fast English keyword search for commands.
+
+### Entry Points
+
+- Automatic on load via Chrome's UI language (`chrome.i18n.getUILanguage()` with `navigator.language` fallback).
+
+### User Actions
+
+| Action | Expected Behavior |
+| --- | --- |
+| Open extension in an English browser (`en*` or unsupported locale) | Renders all UI copy, aria labels, status messages, timestamps, and manifest metadata in English. |
+| Open extension in a Chinese browser (`zh`, `zh-CN`, `zh-Hans`, `zh_CN`) | Renders all UI copy, aria labels, status messages, timestamps, and manifest metadata in Simplified Chinese. |
+| Search commands in `zh-CN` using either Chinese or English | Typing either Chinese titles (e.g., `标签页分组`, `设置`) or English aliases (e.g., `Group Tabs`, `Settings`, `Tab Resources`) matches the corresponding command. |
+
+### States
+
+| State | Expected Behavior |
+| --- | --- |
+| Fallback locale | Any unrecognized or missing browser language tag falls back cleanly to `en`. |
+
+### Out of Scope
+
+- Manual in-palette language switching (open in [PRODUCT.md](PRODUCT.md)).
+- Languages beyond `en` and `zh-CN`.
+
+### Acceptance Checks
+
+- [ ] Every English message key has a non-empty `zh-CN` translation with identical placeholder tokens.
+- [ ] Loading the extension in Chromium with `--lang=zh-CN` renders Chinese across the home palette, Manage Extensions, Group Tabs Settings, and Tab Resources, and supports both Chinese and English search queries.

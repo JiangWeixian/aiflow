@@ -6,6 +6,9 @@ it('exposes the content script, public stylesheet, and native tab-grouping backg
   const manifest = await getManifest()
 
   expect(manifest.manifest_version).toBe(3)
+  expect(manifest.default_locale).toBe('en')
+  expect(manifest.name).toBe('__MSG_extName__')
+  expect(manifest.description).toBe('__MSG_extDescription__')
   expect(manifest.content_scripts).toEqual([
     {
       matches: ['http://*/*', 'https://*/*'],
@@ -35,6 +38,7 @@ it('exposes the content script, public stylesheet, and native tab-grouping backg
   expect(Object.keys(manifest).sort()).toEqual([
     'background',
     'content_scripts',
+    'default_locale',
     'description',
     'icons',
     'manifest_version',

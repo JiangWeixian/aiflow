@@ -4,6 +4,7 @@ interface BaseCommandDefinition {
   id: string
   title: string
   source: ExtensionSource
+  keywords?: string[]
   disabled?: boolean
 }
 
@@ -23,5 +24,6 @@ export interface ExtensionDefinition {
   id: string
   title: string
   source: ExtensionSource
+  keywords?: string[]
   load: () => Promise<CommandDefinition>
 }

@@ -418,9 +418,11 @@ async function main() {
     context = await chromium.launchPersistentContext(userDataDir, {
       channel: 'chromium',
       headless: true,
+      locale: 'en-US',
       args: [
         `--disable-extensions-except=${extensionPath}`,
         `--load-extension=${extensionPath}`,
+        '--lang=en-US',
         '--no-proxy-server',
       ],
     })

@@ -7,6 +7,7 @@ import {
   createExtensionDefinitions,
   parseEnabledExtensionIds,
   TAB_RESOURCES_EXTENSION_ID,
+  WINDOW_MANAGEMENT_EXTENSION_ID,
 } from '../src/features/extensions/registry'
 import { createExtensionStore } from '../src/features/extensions/store'
 
@@ -26,6 +27,9 @@ function createActions() {
     runGroupTabs: vi.fn(),
     openGroupTabsSettings: vi.fn(),
     runTabResources: vi.fn(),
+    popOutCurrentTab: vi.fn(),
+    dockBackMiniWindow: vi.fn(),
+    dockAllMiniWindows: vi.fn(),
   }
 }
 
@@ -65,21 +69,31 @@ function createExtraOnDemandExtension(id = 'extra-extension', title = 'Extra Ext
 }
 
 describe('extension registry', () => {
-  it('registers the Hello World built-in and Group Tabs and Tab Resources on-demand business extensions', () => {
+  it('registers the Hello World built-in and Group Tabs, Tab Resources, and Window Management on-demand business extensions', () => {
     const definitions = createExtensionDefinitions(createActions())
 
     expect(TAB_RESOURCES_EXTENSION_ID).toBe('tab-resources')
-    expect(Object.keys(definitions)).toEqual(['hello-world', 'group-tabs', 'tab-resources'])
+    expect(WINDOW_MANAGEMENT_EXTENSION_ID).toBe('window-management')
+    expect(Object.keys(definitions)).toEqual([
+      'hello-world',
+      'group-tabs',
+      'tab-resources',
+      'window-management',
+    ])
     expect(definitions['hello-world'].source).toBe('built-in')
     expect(definitions['group-tabs'].source).toBe('on-demand')
     expect(definitions['tab-resources'].source).toBe('on-demand')
+    expect(definitions['window-management'].source).toBe('on-demand')
     expect(definitions['tab-resources'].title).toBe('Tab Resources')
+    expect(definitions['window-management'].title).toBe('Window Management')
     expect('run' in definitions['hello-world']).toBe(false)
     expect('run' in definitions['group-tabs']).toBe(false)
     expect('run' in definitions['tab-resources']).toBe(false)
+    expect('run' in definitions['window-management']).toBe(false)
     expect(typeof definitions['hello-world'].load).toBe('function')
     expect(typeof definitions['group-tabs'].load).toBe('function')
     expect(typeof definitions['tab-resources'].load).toBe('function')
+    expect(typeof definitions['window-management'].load).toBe('function')
   })
 
   it('loads Hello World, Group Tabs presets, and Tab Resources through the common async contract', async () => {
@@ -125,18 +139,41 @@ describe('extension registry', () => {
 
     tabResourcesCommand.run()
     expect(actions.runTabResources).toHaveBeenCalledOnce()
+
+    const windowManagementCommand = await definitions['window-management'].load()
+    expect(windowManagementCommand.kind).toBe('group')
+    if (windowManagementCommand.kind !== 'group')
+      throw new Error('Expected command group')
+    expect(windowManagementCommand.id).toBe('window-management')
+    expect(windowManagementCommand.title).toBe('Window Management')
+    expect(windowManagementCommand.commands.map(command => command.title)).toEqual([
+      'Pop Out Current Tab',
+      'Dock Back to Main Window',
+      'Dock All Mini Windows',
+    ])
+
+    const [popOutCommand, dockBackCommand, dockAllCommand] = windowManagementCommand.commands
+    popOutCommand.run()
+    dockBackCommand.run()
+    dockAllCommand.run()
+
+    expect(actions.popOutCurrentTab).toHaveBeenCalledOnce()
+    expect(actions.dockBackMiniWindow).toHaveBeenCalledOnce()
+    expect(actions.dockAllMiniWindows).toHaveBeenCalledOnce()
   })
 
-  it('accepts both group-tabs and tab-resources as persisted extension IDs and ignores legacy kanban-preset', () => {
+  it('accepts group-tabs, tab-resources, and window-management as persisted extension IDs and ignores legacy kanban-preset', () => {
     expect(parseEnabledExtensionIds([
       'group-tabs',
       'tab-resources',
+      'window-management',
       'group-tabs',
       'tab-resources',
+      'window-management',
       'kanban-preset',
       'hello-world',
       'unknown',
-    ])).toEqual(['group-tabs', 'tab-resources'])
+    ])).toEqual(['group-tabs', 'tab-resources', 'window-management'])
     expect(parseEnabledExtensionIds(['kanban-preset'])).toEqual([])
     expect(parseEnabledExtensionIds('group-tabs')).toEqual([])
     expect(parseEnabledExtensionIds('tab-resources')).toEqual([])

@@ -3,13 +3,14 @@ import type { TabResourcesMessage, TabResourcesState, TabResourceUsage } from '.
 import { useCallback, useEffect, useRef, useState } from 'react'
 import browser from 'webextension-polyfill'
 
+import { t } from '../../../i18n'
 import { parseTabResourceUsages } from './types'
 
 function formatTabResourcesError(error: unknown): string {
   const message = error instanceof Error
     ? error.message
     : String(error)
-  return message.trim() || 'Unable to collect tab resources.'
+  return message.trim() || t('tabResourcesCollectError')
 }
 
 export async function fetchTabResources(): Promise<TabResourceUsage[]> {

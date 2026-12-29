@@ -4,8 +4,9 @@ import type { ExtensionDefinition } from './types'
 import { createGroupTabsExtension, GROUP_TABS_EXTENSION_ID } from './group-tabs'
 import { createHelloWorldExtension, HELLO_WORLD_EXTENSION_ID } from './hello-world'
 import { createTabResourcesExtension, TAB_RESOURCES_EXTENSION_ID } from './tab-resources'
+import { createWindowManagementExtension, WINDOW_MANAGEMENT_EXTENSION_ID } from './window-management'
 
-export { TAB_RESOURCES_EXTENSION_ID }
+export { TAB_RESOURCES_EXTENSION_ID, WINDOW_MANAGEMENT_EXTENSION_ID }
 
 export const EXTENSION_STORAGE_KEY = 'aiflow-enabled-extensions'
 
@@ -13,20 +14,26 @@ export type BusinessExtensionId
   = | typeof HELLO_WORLD_EXTENSION_ID
     | typeof GROUP_TABS_EXTENSION_ID
     | typeof TAB_RESOURCES_EXTENSION_ID
+    | typeof WINDOW_MANAGEMENT_EXTENSION_ID
 export type OnDemandExtensionId
   = | typeof GROUP_TABS_EXTENSION_ID
     | typeof TAB_RESOURCES_EXTENSION_ID
+    | typeof WINDOW_MANAGEMENT_EXTENSION_ID
 
 export interface ExtensionActions {
   onHello: () => void
   runGroupTabs: (preset?: GroupingPreset) => void
   openGroupTabsSettings: () => void
   runTabResources: () => void
+  popOutCurrentTab: () => void
+  dockBackMiniWindow: () => void
+  dockAllMiniWindows: () => void
 }
 
 const ON_DEMAND_EXTENSION_IDS = new Set<string>([
   GROUP_TABS_EXTENSION_ID,
   TAB_RESOURCES_EXTENSION_ID,
+  WINDOW_MANAGEMENT_EXTENSION_ID,
 ])
 
 export function createExtensionDefinitions(
@@ -36,6 +43,11 @@ export function createExtensionDefinitions(
     [HELLO_WORLD_EXTENSION_ID]: createHelloWorldExtension(actions.onHello),
     [GROUP_TABS_EXTENSION_ID]: createGroupTabsExtension(actions.runGroupTabs, actions.openGroupTabsSettings),
     [TAB_RESOURCES_EXTENSION_ID]: createTabResourcesExtension(actions.runTabResources),
+    [WINDOW_MANAGEMENT_EXTENSION_ID]: createWindowManagementExtension({
+      popOutCurrentTab: actions.popOutCurrentTab,
+      dockBackMiniWindow: actions.dockBackMiniWindow,
+      dockAllMiniWindows: actions.dockAllMiniWindows,
+    }),
   }
 }
 

@@ -10,9 +10,10 @@ export async function getManifest(): Promise<Manifest.WebExtensionManifest> {
 
   return {
     manifest_version: 3,
-    name: pkg.displayName || pkg.name,
+    default_locale: 'en',
+    name: '__MSG_extName__',
     version: pkg.version,
-    description: pkg.description,
+    description: '__MSG_extDescription__',
     icons: {
       16: './assets/icon-512.png',
       48: './assets/icon-512.png',

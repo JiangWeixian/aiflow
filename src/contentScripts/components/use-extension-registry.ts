@@ -24,6 +24,9 @@ export function useExtensionRegistry(
   runGroupTabs: (preset?: GroupingPreset) => void,
   openGroupTabsSettings: () => void,
   runTabResources: () => void,
+  popOutCurrentTab: () => void,
+  dockBackMiniWindow: () => void,
+  dockAllMiniWindows: () => void,
 ) {
   const definitions = useMemo(
     () => createExtensionDefinitions({
@@ -31,12 +34,18 @@ export function useExtensionRegistry(
       runGroupTabs,
       openGroupTabsSettings,
       runTabResources,
+      popOutCurrentTab,
+      dockBackMiniWindow,
+      dockAllMiniWindows,
     }),
     [
       onHello,
       runGroupTabs,
       openGroupTabsSettings,
       runTabResources,
+      popOutCurrentTab,
+      dockBackMiniWindow,
+      dockAllMiniWindows,
     ],
   )
   const store = useMemo(
