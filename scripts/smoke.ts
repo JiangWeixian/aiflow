@@ -10,7 +10,7 @@ import { chromium } from 'playwright'
 import type { BrowserContext, Locator, Page } from 'playwright'
 
 async function verifyProductionHost(page: Page, host: Locator, shortcut: string) {
-  assert.equal(await page.locator('#aiflow').count(), 1, 'Expected one #aiflow host')
+  assert.equal(await page.locator('#pal').count(), 1, 'Expected one #pal host')
 
   const shadowState = await host.evaluate((element) => {
     const hasOpenShadowRoot = element.shadowRoot !== null
@@ -26,12 +26,12 @@ async function verifyProductionHost(page: Page, host: Locator, shortcut: string)
   assert.equal(
     shadowState.hasOpenShadowRoot,
     false,
-    'The production #aiflow host must not expose an open Shadow root',
+    'The production #pal host must not expose an open Shadow root',
   )
   assert.equal(
     shadowState.attachErrorName,
     'NotSupportedError',
-    'The production #aiflow host must already host a closed Shadow root',
+    'The production #pal host must already host a closed Shadow root',
   )
 
   await page.keyboard.press(shortcut)
@@ -41,15 +41,15 @@ async function verifyProductionHost(page: Page, host: Locator, shortcut: string)
     'Open Shadow DOM queries must not pierce the closed production Shadow root',
   )
   await page.keyboard.press('Escape')
-  assert.equal(await page.locator('#aiflow').count(), 1, 'Production toggle must leave one #aiflow host')
-  console.log('PASS the production #aiflow host uses a closed Shadow root')
+  assert.equal(await page.locator('#pal').count(), 1, 'Production toggle must leave one #pal host')
+  console.log('PASS the production #pal host uses a closed Shadow root')
 }
 
 async function main() {
   const isProduction = process.argv.includes('--production')
   const server = createServer((request, response) => {
     response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' })
-    response.end('<!doctype html><html><body><h1>aiflow smoke test</h1></body></html>')
+    response.end('<!doctype html><html><body><h1>pal smoke test</h1></body></html>')
   })
   server.listen(0, '127.0.0.1')
   await once(server, 'listening')
@@ -57,7 +57,7 @@ async function main() {
   const address = server.address()
   assert(address && typeof address === 'object')
   const origin = `http://127.0.0.1:${address.port}`
-  const userDataDir = await mkdtemp(join(tmpdir(), 'aiflow-smoke-'))
+  const userDataDir = await mkdtemp(join(tmpdir(), 'pal-smoke-'))
   const extensionPath = resolve(import.meta.dirname, '..', 'extension')
   let context: BrowserContext | undefined
 
@@ -78,7 +78,7 @@ async function main() {
       console.error('Page error:', error)
     })
     await page.goto(origin)
-    const host = page.locator('#aiflow')
+    const host = page.locator('#pal')
     await host.waitFor({ state: 'attached' })
     const shortcut = process.platform === 'darwin' ? 'Meta+j' : 'Control+j'
 
@@ -117,9 +117,9 @@ async function main() {
       await hello.waitFor({ state: 'visible' })
       assert.equal(await emptyStatus.textContent(), '')
       await page.keyboard.press('Enter')
-      const result = resultStatus.getByText('Hello from aiflow.', { exact: true })
+      const result = resultStatus.getByText('Hello from pal.', { exact: true })
       await result.waitFor({ state: 'visible' })
-      assert.equal(await resultStatus.textContent(), 'Hello from aiflow.')
+      assert.equal(await resultStatus.textContent(), 'Hello from pal.')
       console.log('PASS Hello World runs from the keyboard and updates the result status')
 
       const focus = await input.evaluate((element) => {
@@ -153,8 +153,8 @@ async function main() {
 
       await page.keyboard.press(shortcut)
       await dialog.waitFor({ state: 'visible' })
-      assert.equal(await page.locator('#aiflow').count(), 1, 'Reopening should leave exactly one #aiflow host')
-      console.log('PASS reopening leaves exactly one #aiflow host')
+      assert.equal(await page.locator('#pal').count(), 1, 'Reopening should leave exactly one #pal host')
+      console.log('PASS reopening leaves exactly one #pal host')
     }
 
     assert.equal(

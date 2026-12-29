@@ -18,7 +18,7 @@ export function CommandPalette(): React.JSX.Element {
     {
       id: 'hello-world',
       title: 'Hello World',
-      run: () => setResult('Hello from aiflow.'),
+      run: () => setResult('Hello from pal.'),
     },
   ]
 
@@ -42,8 +42,8 @@ export function CommandPalette(): React.JSX.Element {
     <>
       <Dialog.Root open={open} onOpenChange={setOpen}>
         <Dialog.Portal container={portalContainer}>
-          <Dialog.Content className="aiflow-dialog" aria-describedby={undefined}>
-            <Dialog.Title className="aiflow-title">aiflow</Dialog.Title>
+          <Dialog.Content className="pal-dialog" aria-describedby={undefined}>
+            <Dialog.Title className="pal-title">pal</Dialog.Title>
             <Command>
               <Command.Input aria-label="Search commands" placeholder="Search commands..." />
               <Command.List aria-label="Commands">
@@ -56,12 +56,12 @@ export function CommandPalette(): React.JSX.Element {
                   </Command.Item>
                 ))}
               </Command.List>
-              <p className="aiflow-result" role="status" aria-label="Command result">{result}</p>
+              <p className="pal-result" role="status" aria-label="Command result">{result}</p>
             </Command>
           </Dialog.Content>
         </Dialog.Portal>
       </Dialog.Root>
-      <div className="aiflow-portal" ref={setPortalContainer} />
+      <div className="pal-portal" ref={setPortalContainer} />
     </>
   )
 }

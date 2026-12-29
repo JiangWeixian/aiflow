@@ -1,6 +1,6 @@
-# aiflow
+# pal
 
-aiflow is a Manifest V3 command-palette starter for Chrome. Its content script renders a React palette in Shadow DOM on HTTP and HTTPS pages.
+pal is a Manifest V3 command-palette starter for Chrome. Its content script renders a React palette in Shadow DOM on HTTP and HTTPS pages.
 
 ## Use the palette
 
@@ -8,7 +8,7 @@ aiflow is a Manifest V3 command-palette starter for Chrome. Its content script r
 - Type in the search field to filter commands.
 - Use the arrow keys to navigate commands. Press `Enter` to select one.
 - Press `Escape` to close the palette.
-- Select **Hello World** to show `Hello from aiflow.` in the palette.
+- Select **Hello World** to show `Hello from pal.` in the palette.
 
 ## Install
 
@@ -64,7 +64,7 @@ const commands: CommandDefinition[] = [
 	{
 		id: 'hello-world',
 		title: 'Hello World',
-		run: () => setResult('Hello from aiflow.'),
+		run: () => setResult('Hello from pal.'),
 	},
 	{
 		id: 'example',
@@ -98,7 +98,7 @@ Run the production browser smoke test.
 corepack pnpm smoke:production
 ```
 
-`corepack pnpm smoke:production` creates a production build in `extension`, loads it in Chromium, and verifies that the `#aiflow` host uses a closed Shadow root. Run `corepack pnpm build` or `corepack pnpm smoke:production` after `corepack pnpm smoke` when you need production files in `extension`.
+`corepack pnpm smoke:production` creates a production build in `extension`, loads it in Chromium, and verifies that the `#pal` host uses a closed Shadow root. Run `corepack pnpm build` or `corepack pnpm smoke:production` after `corepack pnpm smoke` when you need production files in `extension`.
 
 ## Dependency version constraints
 

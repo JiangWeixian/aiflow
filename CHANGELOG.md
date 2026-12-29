@@ -1,20 +1,7 @@
-# aiflow
+# pal
 
-## 0.1.3
+## 1.0.0
 
-### Patch Changes
+### Major Changes
 
-- d14398f: fix attemping port disconnect port message
-
-## 0.1.2
-
-### Patch Changes
-
-- e538a93: clear parent message id
-- group tabs
-
-## 0.1.1
-
-### Patch Changes
-
-- pin & search tabs
+- 1daa2ae: Reduce the extension to one webpage command palette with a local example command, and upgrade the retained development toolchain.

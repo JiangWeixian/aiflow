@@ -8,14 +8,14 @@
   box-sizing: border-box;
 }
 
-.aiflow-portal {
+.pal-portal {
   position: fixed;
   inset: 0;
   z-index: 2147483647;
   pointer-events: none;
 }
 
-.aiflow-dialog {
+.pal-dialog {
   position: fixed;
   top: 15vh;
   left: 50%;
@@ -31,7 +31,7 @@
   pointer-events: auto;
 }
 
-.aiflow-title {
+.pal-title {
   margin: 0;
   padding: 0.75rem 1rem 0;
   color: #a1a1aa;
@@ -80,7 +80,7 @@
   background: #3f3f46;
 }
 
-.aiflow-result {
+.pal-result {
   margin: 0;
   padding: 1rem;
   border-top: 1px solid #27272a;
