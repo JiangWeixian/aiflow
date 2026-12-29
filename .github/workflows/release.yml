@@ -1,0 +1,173 @@
+name: Release Chrome Extension
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag name (defaults to v<package.json version>)
+        required: false
+        type: string
+      prerelease:
+        description: Mark release as a pre-release
+        required: false
+        type: boolean
+        default: false
+      draft:
+        description: Create release as a draft
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CI: true
+
+jobs:
+  release:
+    name: Build and publish Chrome extension
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22.22.1
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Resolve release metadata
+        id: meta
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+          INPUT_PRERELEASE: ${{ inputs.prerelease }}
+          INPUT_DRAFT: ${{ inputs.draft }}
+        run: |
+          PKG_VERSION=$(node -p "require('./package.json').version")
+
+          if [ "${GITHUB_EVENT_NAME}" = "push" ]; then
+            TAG="${GITHUB_REF_NAME}"
+            TAG_BASE="${TAG#v}"
+            TAG_BASE="${TAG_BASE%%-*}"
+            if [ "${TAG_BASE}" != "${PKG_VERSION}" ]; then
+              echo "::error::Tag ${TAG} (base version ${TAG_BASE}) does not match package.json version ${PKG_VERSION}. Update package.json before tagging."
+              exit 1
+            fi
+          else
+            TAG="${INPUT_TAG:-v${PKG_VERSION}}"
+          fi
+
+          if [ "${INPUT_PRERELEASE}" = "true" ] || [[ "${TAG}" == *-* ]]; then
+            IS_PRERELEASE="true"
+          else
+            IS_PRERELEASE="false"
+          fi
+
+          if [ "${INPUT_DRAFT}" = "true" ]; then
+            IS_DRAFT="true"
+          else
+            IS_DRAFT="false"
+          fi
+
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "pkg_version=${PKG_VERSION}" >> "$GITHUB_OUTPUT"
+          echo "prerelease=${IS_PRERELEASE}" >> "$GITHUB_OUTPUT"
+          echo "draft=${IS_DRAFT}" >> "$GITHUB_OUTPUT"
+
+      - name: Lint
+        run: pnpm lint
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Run unit tests
+        run: pnpm test
+
+      - name: Build production extension
+        run: pnpm build
+
+      - name: Install Chromium for production smoke test
+        run: pnpm exec playwright install chromium --with-deps
+
+      - name: Run production smoke test
+        run: pnpm exec tsx scripts/smoke.ts --production
+
+      - name: Package Chrome extension archive
+        id: package
+        run: pnpm build:zip --tag "${{ steps.meta.outputs.tag }}"
+
+      - name: Upload workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: pal-chrome-extension-${{ steps.meta.outputs.tag }}
+          path: |
+            ${{ steps.package.outputs.zip_path }}
+            ${{ steps.package.outputs.checksum_path }}
+          retention-days: 14
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.meta.outputs.tag }}
+          ZIP_PATH: ${{ steps.package.outputs.zip_path }}
+          CHECKSUM_PATH: ${{ steps.package.outputs.checksum_path }}
+          ZIP_NAME: ${{ steps.package.outputs.zip_name }}
+          SHA256: ${{ steps.package.outputs.sha256 }}
+          IS_PRERELEASE: ${{ steps.meta.outputs.prerelease }}
+          IS_DRAFT: ${{ steps.meta.outputs.draft }}
+        run: |
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            gh release upload "${TAG}" "${ZIP_PATH}" "${CHECKSUM_PATH}" --clobber
+          else
+            NOTES=$(cat <<EOF
+          ## Chrome Extension Package
+
+          - **Archive**: \`${ZIP_NAME}\`
+          - **SHA-256**: \`${SHA256}\`
+
+          ### Local Installation
+
+          1. Download and unzip \`${ZIP_NAME}\`.
+          2. Open \`chrome://extensions\` in Chrome and enable **Developer mode**.
+          3. Click **Load unpacked** and select the unzipped folder containing \`manifest.json\`.
+          EOF
+          )
+
+            ARGS=(
+              "${TAG}"
+              "${ZIP_PATH}"
+              "${CHECKSUM_PATH}"
+              --title "${TAG}"
+              --target "${GITHUB_SHA}"
+              --notes "${NOTES}"
+              --generate-notes
+            )
+
+            if [ "${IS_PRERELEASE}" = "true" ]; then
+              ARGS+=(--prerelease)
+            fi
+            if [ "${IS_DRAFT}" = "true" ]; then
+              ARGS+=(--draft)
+            fi
+
+            gh release create "${ARGS[@]}"
+          fi

@@ -35,6 +35,8 @@
     "build:js": "run-s build:js:content build:js:background",
     "build:js:content": "vite build",
     "build:js:background": "vite build --config vite.config.background.ts",
+    "build:zip": "tsx scripts/package-extension.ts",
+    "package": "run-s build build:zip",
     "smoke": "npm run dev && tsx scripts/smoke.ts",
     "smoke:tabs": "npm run dev && tsx scripts/smoke-tab-groups.ts",
     "smoke:production": "npm run build && tsx scripts/smoke.ts --production",

@@ -9,6 +9,7 @@ export default antfu(
       'dist',
       'public',
       'extension',
+      'release',
       '.superpowers',
     ],
   },
