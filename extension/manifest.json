@@ -15,8 +15,7 @@
   "permissions": [
     "tabs",
     "tabGroups",
-    "storage",
-    "processes"
+    "storage"
   ],
   "content_scripts": [
     {

@@ -14,6 +14,8 @@ export interface TabActionTabSnapshot {
   active: boolean
   discarded: boolean
   audible: boolean
+  frozen?: boolean
+  lastAccessed?: number
 }
 
 export interface TabActionsWindowSnapshot {
@@ -92,6 +94,14 @@ export function parseCloseSelectedTabsResult(value: unknown): CloseSelectedTabsR
   }
 }
 
+function isOptionalBoolean(value: unknown): value is boolean | undefined {
+  return value === undefined || typeof value === 'boolean'
+}
+
+function isOptionalFiniteNumber(value: unknown): value is number | undefined {
+  return value === undefined || (typeof value === 'number' && Number.isFinite(value))
+}
+
 function isTabActionTabSnapshot(value: unknown): value is TabActionTabSnapshot {
   return isRecord(value)
     && isInteger(value.id)
@@ -102,6 +112,8 @@ function isTabActionTabSnapshot(value: unknown): value is TabActionTabSnapshot {
     && typeof value.active === 'boolean'
     && typeof value.discarded === 'boolean'
     && typeof value.audible === 'boolean'
+    && isOptionalBoolean(value.frozen)
+    && isOptionalFiniteNumber(value.lastAccessed)
 }
 
 export function parseTabActionsWindowSnapshot(value: unknown): TabActionsWindowSnapshot {

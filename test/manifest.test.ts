@@ -29,7 +29,6 @@ it('exposes the content script, public stylesheet, and native tab-grouping backg
     'tabs',
     'tabGroups',
     'storage',
-    'processes',
   ])
 
   expect(manifest).not.toHaveProperty('action')

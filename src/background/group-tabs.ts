@@ -1,3 +1,4 @@
+import type { Tabs } from 'webextension-polyfill'
 import type { LanguageModelAvailability } from '../features/extensions/group-tabs/language-model'
 
 import type { ApplyGroupResult, GroupingPreset, TabDescriptor } from '../features/extensions/group-tabs/types'
@@ -12,6 +13,11 @@ import { applyGroupPlan } from './apply-groups'
 
 let activeRun: { id: string, controller: AbortController } | null = null
 
+type ChromeExtendedTab = Tabs.Tab & {
+  frozen?: boolean
+  lastAccessed?: number
+}
+
 export async function listWindowTabs(
   senderWindowId?: number,
 ): Promise<{ windowId: number, tabs: TabDescriptor[] }> {
@@ -19,18 +25,25 @@ export async function listWindowTabs(
   if (windowId === undefined)
     throw new Error('Current window has no ID')
 
-  const tabs = await browser.tabs.query({ windowId })
+  const tabs = (await browser.tabs.query({ windowId })) as ChromeExtendedTab[]
   return {
     windowId,
     tabs: tabs.map((tab) => {
       if (tab.id === undefined)
         throw new Error('Current window contains a tab without an ID')
-      return {
+      const descriptor: TabDescriptor = {
         id: tab.id,
         title: tab.title ?? '',
         url: tab.url ?? '',
         pinned: tab.pinned,
+        active: Boolean(tab.active),
+        discarded: Boolean(tab.discarded),
+        frozen: Boolean(tab.frozen),
+        audible: Boolean(tab.audible),
       }
+      if (typeof tab.lastAccessed === 'number' && Number.isFinite(tab.lastAccessed))
+        descriptor.lastAccessed = tab.lastAccessed
+      return descriptor
     }),
   }
 }

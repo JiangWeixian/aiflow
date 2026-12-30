@@ -196,6 +196,11 @@ describe('tab resource formatting', () => {
 
     expect(summarizeTabResources(usages)).toEqual({
       tabCount: 3,
+      runningCount: 3,
+      discardedCount: 0,
+      frozenCount: 0,
+      pinnedOrAudibleCount: 0,
+      hasProcessMetrics: true,
       processCount: 2,
       privateMemory: 72 * 1024 * 1024,
       jsMemoryUsed: 12.5 * 1024 * 1024,
@@ -207,6 +212,11 @@ describe('tab resource formatting', () => {
   it('handles empty windows, missing metrics, and tabs without a process', () => {
     expect(summarizeTabResources([])).toEqual({
       tabCount: 0,
+      runningCount: 0,
+      discardedCount: 0,
+      frozenCount: 0,
+      pinnedOrAudibleCount: 0,
+      hasProcessMetrics: false,
       processCount: 0,
     })
 
@@ -219,6 +229,7 @@ describe('tab resource formatting', () => {
         privateMemory: 2048,
         network: 0,
         sharedProcess: false,
+        pinned: true,
       },
       {
         tabId: 5,
@@ -226,9 +237,15 @@ describe('tab resource formatting', () => {
         url: '',
         processId: -1,
         sharedProcess: false,
+        discarded: true,
       },
     ])).toEqual({
       tabCount: 2,
+      runningCount: 1,
+      discardedCount: 1,
+      frozenCount: 0,
+      pinnedOrAudibleCount: 1,
+      hasProcessMetrics: true,
       processCount: 1,
       privateMemory: 2048,
       network: 0,
@@ -337,6 +354,11 @@ describe('collectTabResources', () => {
         jsMemoryUsed: 10 * 1024 * 1024,
         network: 2048,
         sharedProcess: true,
+        active: false,
+        pinned: false,
+        audible: false,
+        discarded: false,
+        frozen: false,
       },
       {
         tabId: 2,
@@ -348,6 +370,11 @@ describe('collectTabResources', () => {
         jsMemoryUsed: 10 * 1024 * 1024,
         network: 2048,
         sharedProcess: true,
+        active: false,
+        pinned: false,
+        audible: false,
+        discarded: false,
+        frozen: false,
       },
       {
         tabId: 3,
@@ -358,6 +385,11 @@ describe('collectTabResources', () => {
         jsMemoryUsed: 5 * 1024 * 1024,
         network: 0,
         sharedProcess: false,
+        active: false,
+        pinned: false,
+        audible: false,
+        discarded: false,
+        frozen: false,
       },
     ])
     expect('cpu' in usages[2]).toBe(false)
@@ -402,6 +434,11 @@ describe('collectTabResources', () => {
         processId: 404,
         privateMemory: 32 * 1024 * 1024,
         sharedProcess: false,
+        active: false,
+        pinned: false,
+        audible: false,
+        discarded: false,
+        frozen: false,
       },
     ])
     expect(mock.removeListener).toHaveBeenCalledOnce()
@@ -455,6 +492,11 @@ describe('collectTabResources', () => {
         jsMemoryUsed: 4 * 1024 * 1024,
         network: 0,
         sharedProcess: true,
+        active: false,
+        pinned: false,
+        audible: false,
+        discarded: false,
+        frozen: false,
       },
     ])
   })
@@ -474,14 +516,59 @@ describe('collectTabResources', () => {
     expect(vi.getTimerCount()).toBe(0)
   })
 
-  it('rejects with a readable error when chrome.processes is unavailable', async () => {
-    vi.stubGlobal('chrome', undefined)
-    await expect(collectTabResources(7)).rejects.toThrow('chrome.processes')
-    expect(browser.tabs.query).not.toHaveBeenCalled()
-
+  it('gracefully falls back to chrome.tabs states when chrome.processes is unavailable', async () => {
+    installWindowTabs([
+      {
+        ...makeTab(1, 'Active Pinned', 'https://active.test', 7),
+        active: true,
+        pinned: true,
+        audible: true,
+        lastAccessed: 1_700_000_000_000,
+      } as TestTab,
+      {
+        ...makeTab(2, 'Discarded Tab', 'https://old.test', 7),
+        discarded: true,
+      } as TestTab,
+    ])
     vi.stubGlobal('chrome', {})
-    await expect(collectTabResources(7)).rejects.toThrow('chrome.processes')
-    expect(browser.tabs.query).not.toHaveBeenCalled()
+
+    const usages = await collectTabResources(7)
+    expect(usages).toEqual([
+      {
+        tabId: 1,
+        title: 'Active Pinned',
+        url: 'https://active.test',
+        processId: -1,
+        sharedProcess: false,
+        active: true,
+        pinned: true,
+        audible: true,
+        discarded: false,
+        frozen: false,
+        lastAccessed: 1_700_000_000_000,
+      },
+      {
+        tabId: 2,
+        title: 'Discarded Tab',
+        url: 'https://old.test',
+        processId: -1,
+        sharedProcess: false,
+        active: false,
+        pinned: false,
+        audible: false,
+        discarded: true,
+        frozen: false,
+      },
+    ])
+    expect(summarizeTabResources(usages)).toEqual({
+      tabCount: 2,
+      runningCount: 1,
+      discardedCount: 1,
+      frozenCount: 0,
+      pinnedOrAudibleCount: 1,
+      hasProcessMetrics: false,
+      processCount: 0,
+    })
   })
 })
 
@@ -533,6 +620,11 @@ describe('tab-resources runtime messaging', () => {
         jsMemoryUsed: 2 * 1024 * 1024,
         network: 512,
         sharedProcess: false,
+        active: false,
+        pinned: false,
+        audible: false,
+        discarded: false,
+        frozen: false,
       },
     ])
     expect(browser.tabs.query).toHaveBeenCalledWith({ windowId: 42 })

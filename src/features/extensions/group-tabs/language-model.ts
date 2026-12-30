@@ -1,4 +1,5 @@
 import type { GroupingPreset, TabDescriptor, TabGroupPlan } from './types'
+import { getLocale, t } from '../../../i18n'
 import { KANBAN_GROUP_NAMES } from './types'
 
 import { assertValidGroupPlan } from './validate'
@@ -136,34 +137,192 @@ function compactTabUrl(rawUrl: string): string {
   }
 }
 
+export function normalizeGroupPlanOutput(
+  raw: unknown,
+  tabs: readonly TabDescriptor[],
+  preset: GroupingPreset = 'topics',
+): unknown {
+  if (typeof raw !== 'object' || raw === null || !('groups' in raw) || !Array.isArray(raw.groups) || raw.groups.length === 0) {
+    return raw
+  }
+
+  const indexToTabId = new Map<number, number>()
+  const realTabIds = new Set<number>()
+  const orderedTabIds: number[] = []
+  tabs.forEach((tab, index) => {
+    indexToTabId.set(index + 1, tab.id)
+    realTabIds.add(tab.id)
+    orderedTabIds.push(tab.id)
+  })
+
+  const seenIds = new Set<number>()
+  const mergedByKey = new Map<string, { name: string, tabIds: number[] }>()
+
+  for (const entry of raw.groups) {
+    if (typeof entry !== 'object' || entry === null)
+      continue
+    const rawName = 'name' in entry && typeof entry.name === 'string'
+      ? entry.name.trim()
+      : ''
+    const rawTabIds = 'tabIds' in entry && Array.isArray(entry.tabIds)
+      ? entry.tabIds
+      : null
+    if (!rawName || !rawTabIds)
+      continue
+
+    let resolvedName = rawName
+    if (preset === 'kanban') {
+      const matchedKanban = KANBAN_GROUP_NAMES.find(
+        state => state.toLowerCase() === rawName.toLowerCase(),
+      )
+      if (!matchedKanban)
+        return raw
+      resolvedName = matchedKanban
+    }
+
+    const mappedIds: number[] = []
+    for (const rawId of rawTabIds) {
+      if (typeof rawId !== 'number' || !Number.isInteger(rawId))
+        continue
+      const resolvedId = indexToTabId.get(rawId) ?? (realTabIds.has(rawId)
+        ? rawId
+        : undefined)
+      if (resolvedId === undefined || seenIds.has(resolvedId))
+        continue
+      seenIds.add(resolvedId)
+      mappedIds.push(resolvedId)
+    }
+
+    if (mappedIds.length === 0)
+      continue
+
+    const key = resolvedName.toLowerCase()
+    const existing = mergedByKey.get(key)
+    if (existing) {
+      existing.tabIds.push(...mappedIds)
+    }
+    else {
+      mergedByKey.set(key, {
+        name: resolvedName,
+        tabIds: mappedIds,
+      })
+    }
+  }
+
+  // If the model failed to match even a single real tab ID, do not fabricate a fake plan;
+  // let assertValidGroupPlan reject the raw/empty output.
+  if (seenIds.size === 0) {
+    return raw
+  }
+
+  const omittedIds = orderedTabIds.filter(id => !seenIds.has(id))
+  if (omittedIds.length > 0) {
+    const fallbackName = preset === 'kanban'
+      ? 'To Do'
+      : t('groupTabsOtherGroup')
+    const fallbackKey = fallbackName.toLowerCase()
+    const existingFallback = mergedByKey.get(fallbackKey)
+    if (existingFallback) {
+      existingFallback.tabIds.push(...omittedIds)
+    }
+    else {
+      mergedByKey.set(fallbackKey, {
+        name: fallbackName,
+        tabIds: omittedIds,
+      })
+    }
+  }
+
+  return {
+    groups: [
+      ...mergedByKey.values(),
+    ],
+  }
+}
+
+function extractDomain(rawUrl: string): string | undefined {
+  try {
+    const host = new URL(rawUrl).hostname.replace(/^www\./, '')
+    return host || undefined
+  }
+  catch {
+    return undefined
+  }
+}
+
+function formatAgeSignal(lastAccessed: number | undefined, now: number): string | undefined {
+  if (lastAccessed === undefined || !Number.isFinite(lastAccessed))
+    return undefined
+  const diffSeconds = Math.max(0, Math.floor((now - lastAccessed) / 1_000))
+  if (diffSeconds < 60)
+    return 'just now'
+  const diffMinutes = Math.floor(diffSeconds / 60)
+  if (diffMinutes < 60)
+    return `${diffMinutes}m ago`
+  const diffHours = Math.floor(diffMinutes / 60)
+  if (diffHours < 24)
+    return `${diffHours}h ago`
+  return `${Math.floor(diffHours / 24)}d ago`
+}
+
+function buildTabStateSignals(tab: TabDescriptor, now: number): string[] {
+  const states: string[] = []
+  if (tab.active)
+    states.push('active')
+  if (tab.audible)
+    states.push('audible')
+  if (tab.frozen)
+    states.push('frozen')
+  if (tab.discarded)
+    states.push('discarded')
+  const age = formatAgeSignal(tab.lastAccessed, now)
+  if (age)
+    states.push(`visited ${age}`)
+  return states
+}
+
 export async function promptForGroupPlan(
   session: LanguageModelSession,
   tabs: readonly TabDescriptor[],
   signal: AbortSignal,
   preset: GroupingPreset = 'topics',
 ): Promise<TabGroupPlan> {
-  const indexToTabId = new Map<number, number>()
-  const realTabIds = new Set<number>()
+  const now = Date.now()
   const inputTabs = tabs.map((tab, index) => {
-    const compactId = index + 1
-    indexToTabId.set(compactId, tab.id)
-    realTabIds.add(tab.id)
-    return {
-      id: compactId,
+    const domain = extractDomain(tab.url)
+    const state = buildTabStateSignals(tab, now)
+    const entry: {
+      id: number
+      title: string
+      domain?: string
+      url: string
+      state?: string[]
+    } = {
+      id: index + 1,
       title: compactTabTitle(tab.title),
       url: compactTabUrl(tab.url),
     }
+    if (domain)
+      entry.domain = domain
+    if (state.length > 0)
+      entry.state = state
+    return entry
   })
+  const localeHint = getLocale() === 'zh-CN'
+    ? 'Use concise Simplified Chinese group names (2-4 characters when possible).'
+    : 'Use concise English group names (1-3 words).'
   const promptLines = preset === 'kanban'
     ? [
         'Group these browser tabs into the Kanban states To Do, In Progress, or Done.',
-        'Choose the most appropriate state for each tab based on its title and URL.',
+        'Use title, domain, URL, and tab activity state (active, audible, frozen, discarded, visited age) as signals.',
+        'Prefer In Progress for active, audible, or recently visited work tabs; To Do for older, discarded, or unread reference/search tabs; Done for completed, merged, closed, or receipt pages.',
         'Omit any Kanban state that has no tabs.',
       ]
     : [
-        'Group these browser tabs by topic or task.',
-        'Use one group when all tabs share a topic and a small number of groups when topics differ.',
-        'Use concise group names.',
+        'Group these browser tabs by topic, project, or task.',
+        'Prefer 2 to 5 coherent groups when topics differ; use one group when all tabs share a topic, and avoid unnecessary single-tab groups.',
+        'Cluster tabs from the same domain or project together unless they serve clearly different tasks.',
+        localeHint,
       ]
   const responseConstraint = preset === 'kanban'
     ? kanbanResponseConstraint
@@ -194,39 +353,7 @@ export async function promptForGroupPlan(
     throw new Error('Model did not return valid JSON', { cause: error })
   }
 
-  if (typeof output === 'object' && output !== null && 'groups' in output && Array.isArray(output.groups)) {
-    output.groups = output.groups.map((group) => {
-      if (typeof group !== 'object' || group === null || !Array.isArray(group.tabIds))
-        return group
-      return {
-        ...group,
-        tabIds: group.tabIds.map((id: unknown) => {
-          if (typeof id !== 'number' || !Number.isInteger(id))
-            return id
-          const mapped = indexToTabId.get(id)
-          if (mapped !== undefined)
-            return mapped
-          return realTabIds.has(id)
-            ? id
-            : id
-        }),
-      }
-    })
-  }
-
-  if (preset === 'kanban' && typeof output === 'object' && output !== null && 'groups' in output && Array.isArray(output.groups)) {
-    output.groups = output.groups.filter((group) => {
-      if (typeof group !== 'object' || group === null)
-        return true
-      const { name, tabIds } = group
-      const isValidEmptyState = typeof name === 'string'
-        && KANBAN_GROUP_NAMES.includes(name.trim() as typeof KANBAN_GROUP_NAMES[number])
-        && Array.isArray(tabIds)
-        && tabIds.length === 0
-      return !isValidEmptyState
-    })
-  }
-
-  assertValidGroupPlan(output, tabs.map(tab => tab.id), preset)
-  return output
+  const normalized = normalizeGroupPlanOutput(output, tabs, preset)
+  assertValidGroupPlan(normalized, tabs.map(tab => tab.id), preset)
+  return normalized
 }

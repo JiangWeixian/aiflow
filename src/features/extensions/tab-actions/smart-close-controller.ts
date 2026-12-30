@@ -156,8 +156,12 @@ export async function runSmartCloseAnalysis(
     throw new Error(t('groupTabsUnavailable'))
   }
 
-  if (availability === 'downloadable' || availability === 'downloading') {
+  const needsDownload = availability === 'downloadable' || availability === 'downloading'
+  if (needsDownload) {
     onProgress(t('groupTabsDownloading', { progress: 0 }))
+  }
+  else {
+    onProgress(t('groupTabsPreparingAi'))
   }
 
   let session
@@ -165,8 +169,13 @@ export async function runSmartCloseAnalysis(
   try {
     const model = getLanguageModel()
     session = await createGroupingSession(model, signal, (progress) => {
-      if (!sessionReady && !signal.aborted) {
+      if (sessionReady || signal.aborted)
+        return
+      if (needsDownload && progress < 100) {
         onProgress(t('groupTabsDownloading', { progress }))
+      }
+      else {
+        onProgress(t('groupTabsPreparingAi'))
       }
     })
     sessionReady = true

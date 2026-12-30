@@ -89,6 +89,45 @@ function compactUrl(rawUrl: string): string {
   }
 }
 
+function extractDomain(rawUrl: string): string | undefined {
+  try {
+    const host = new URL(rawUrl).hostname.replace(/^www\./, '')
+    return host || undefined
+  }
+  catch {
+    return undefined
+  }
+}
+
+function formatAgeSignal(lastAccessed: number | undefined, now: number): string | undefined {
+  if (lastAccessed === undefined || !Number.isFinite(lastAccessed))
+    return undefined
+  const diffSeconds = Math.max(0, Math.floor((now - lastAccessed) / 1_000))
+  if (diffSeconds < 60)
+    return 'just now'
+  const diffMinutes = Math.floor(diffSeconds / 60)
+  if (diffMinutes < 60)
+    return `${diffMinutes}m ago`
+  const diffHours = Math.floor(diffMinutes / 60)
+  if (diffHours < 24)
+    return `${diffHours}h ago`
+  return `${Math.floor(diffHours / 24)}d ago`
+}
+
+function buildSmartCloseStates(tab: TabActionTabSnapshot, now: number): string[] {
+  const states: string[] = []
+  if (tab.audible)
+    states.push('audible')
+  if (tab.frozen)
+    states.push('frozen')
+  if (tab.discarded)
+    states.push('discarded')
+  const age = formatAgeSignal(tab.lastAccessed, now)
+  if (age)
+    states.push(`visited ${age}`)
+  return states
+}
+
 export async function promptForSmartCloseCandidates(
   session: LanguageModelSession,
   eligibleTabs: readonly TabActionTabSnapshot[],
@@ -100,21 +139,36 @@ export async function promptForSmartCloseCandidates(
   if (eligibleTabs.length === 0)
     return []
 
+  const now = Date.now()
   const indexToTabId = new Map<number, number>()
   const realTabIds = new Set<number>()
   const inputTabs = eligibleTabs.map((tab, index) => {
     const compactId = index + 1
     indexToTabId.set(compactId, tab.id)
     realTabIds.add(tab.id)
-    return {
+    const domain = extractDomain(tab.url)
+    const state = buildSmartCloseStates(tab, now)
+    const entry: {
+      id: number
+      title: string
+      domain?: string
+      url: string
+      state?: string[]
+    } = {
       id: compactId,
       title: compactText(tab.title, 100),
       url: compactUrl(tab.url),
     }
+    if (domain)
+      entry.domain = domain
+    if (state.length > 0)
+      entry.state = state
+    return entry
   })
   const activeContext = activeTab
     ? `Active tab (kept open for reference): ${JSON.stringify({
       title: compactText(activeTab.title, 100),
+      domain: extractDomain(activeTab.url),
       url: compactUrl(activeTab.url),
     })}`
     : 'Active tab: none'
@@ -122,6 +176,7 @@ export async function promptForSmartCloseCandidates(
   const prompt = [
     'Select which candidate browser tabs should be closed based on the user instruction.',
     'Only pick tab IDs from the Candidate tabs list.',
+    'Use title, domain, URL, and tab activity state (audible, frozen, discarded, visited age) as signals.',
     'Be conservative: omit tabs that might still be important or do not clearly match the instruction.',
     'Provide a short, clear reason for each selected tab in the same language as the instruction.',
     'Return only the constrained JSON object.',

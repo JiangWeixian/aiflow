@@ -1,3 +1,4 @@
+import type { Tabs } from 'webextension-polyfill'
 import type {
   CloseSelectedTabsResult,
   DeterministicTabAction,
@@ -21,6 +22,11 @@ import {
 
 let activeSmartCloseRun: { id: string, controller: AbortController } | null = null
 
+type ChromeExtendedTab = Tabs.Tab & {
+  frozen?: boolean
+  lastAccessed?: number
+}
+
 export async function listTabActionsWindowSnapshot(
   senderWindowId?: number,
   senderTabId?: number,
@@ -29,11 +35,11 @@ export async function listTabActionsWindowSnapshot(
   if (windowId === undefined)
     throw new Error('Current window has no ID')
 
-  const rawTabs = await browser.tabs.query({ windowId })
+  const rawTabs = (await browser.tabs.query({ windowId })) as ChromeExtendedTab[]
   const tabs: TabActionTabSnapshot[] = rawTabs.map((tab) => {
     if (tab.id === undefined)
       throw new Error('Current window contains a tab without an ID')
-    return {
+    const snapshot: TabActionTabSnapshot = {
       id: tab.id,
       index: tab.index,
       title: tab.title ?? '',
@@ -42,7 +48,11 @@ export async function listTabActionsWindowSnapshot(
       active: Boolean(tab.active),
       discarded: Boolean(tab.discarded),
       audible: Boolean(tab.audible),
+      frozen: Boolean(tab.frozen),
     }
+    if (typeof tab.lastAccessed === 'number' && Number.isFinite(tab.lastAccessed))
+      snapshot.lastAccessed = tab.lastAccessed
+    return snapshot
   })
 
   const activeTabId = senderTabId !== undefined && tabs.some(tab => tab.id === senderTabId)

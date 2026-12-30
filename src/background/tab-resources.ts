@@ -1,3 +1,4 @@
+import type { Tabs } from 'webextension-polyfill'
 import type { TabResourceUsage } from '../features/extensions/tab-resources/types'
 
 import browser from 'webextension-polyfill'
@@ -41,6 +42,11 @@ interface ChromeGlobal {
   chrome?: {
     processes?: unknown
   }
+}
+
+type ChromeExtendedTab = Tabs.Tab & {
+  frozen?: boolean
+  lastAccessed?: number
 }
 
 export const DEFAULT_PROCESS_METRICS_TIMEOUT_MS = 5_000
@@ -135,16 +141,11 @@ export async function collectTabResources(
   senderWindowId?: number,
   options: CollectTabResourcesOptions = {},
 ): Promise<TabResourceUsage[]> {
-  const processesApi = getChromeProcessesApi()
-  if (!processesApi) {
-    throw new Error('Chrome Processes API (chrome.processes) is not available in this browser.')
-  }
-
   const windowId = senderWindowId ?? (await browser.windows.getCurrent()).id
   if (windowId === undefined)
     throw new Error('Current window has no ID')
 
-  const tabs = await browser.tabs.query({ windowId })
+  const tabs = (await browser.tabs.query({ windowId })) as ChromeExtendedTab[]
   const tabEntries = tabs.map((tab) => {
     if (tab.id === undefined)
       throw new Error('Current window contains a tab without an ID')
@@ -152,11 +153,40 @@ export async function collectTabResources(
       tabId: tab.id,
       title: tab.title ?? '',
       url: tab.url ?? '',
+      active: Boolean(tab.active),
+      pinned: Boolean(tab.pinned),
+      audible: Boolean(tab.audible),
+      discarded: Boolean(tab.discarded),
+      frozen: Boolean(tab.frozen),
+      lastAccessed: typeof tab.lastAccessed === 'number' && Number.isFinite(tab.lastAccessed)
+        ? tab.lastAccessed
+        : undefined,
     }
   })
 
   if (tabEntries.length === 0)
     return []
+
+  const processesApi = getChromeProcessesApi()
+  if (!processesApi) {
+    return tabEntries.map((tab) => {
+      const usage: TabResourceUsage = {
+        tabId: tab.tabId,
+        title: tab.title,
+        url: tab.url,
+        processId: -1,
+        sharedProcess: false,
+        active: tab.active,
+        pinned: tab.pinned,
+        audible: tab.audible,
+        discarded: tab.discarded,
+        frozen: tab.frozen,
+      }
+      if (tab.lastAccessed !== undefined)
+        usage.lastAccessed = tab.lastAccessed
+      return usage
+    })
+  }
 
   const tabProcesses = await Promise.all(
     tabEntries.map(async tab => ({
@@ -234,7 +264,14 @@ export async function collectTabResources(
       url: tab.url,
       processId: tab.processId,
       sharedProcess: tab.processId >= 0 && (tabIdsByProcessId.get(tab.processId)?.size ?? 0) > 1,
+      active: tab.active,
+      pinned: tab.pinned,
+      audible: tab.audible,
+      discarded: tab.discarded,
+      frozen: tab.frozen,
     }
+    if (tab.lastAccessed !== undefined)
+      usage.lastAccessed = tab.lastAccessed
     if (cpu !== undefined)
       usage.cpu = cpu
     if (privateMemory !== undefined)

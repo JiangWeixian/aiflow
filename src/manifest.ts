@@ -26,7 +26,6 @@ export async function getManifest(): Promise<Manifest.WebExtensionManifest> {
       'tabs',
       'tabGroups',
       'storage',
-      'processes',
     ],
     content_scripts: [
       {

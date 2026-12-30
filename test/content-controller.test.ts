@@ -163,6 +163,7 @@ describe('runContentGrouping', () => {
     const [promptInput, promptOptions] = session.prompt.mock.calls[0] ?? []
     expect(promptInput).toContain('TypeScript handbook')
     expect(promptInput).toContain('https://example.com/recipe')
+    expect(promptInput).toContain('"domain":"typescriptlang.org"')
     expect(promptInput).not.toContain('pinned')
     expect(promptOptions).toMatchObject({
       signal,
@@ -209,6 +210,7 @@ describe('runContentGrouping', () => {
           addEventListener: (type, listener) => {
             expect(type).toBe('downloadprogress')
             listener({ loaded: 0.42 })
+            listener({ loaded: 1 })
           },
         })
         return session
@@ -223,9 +225,40 @@ describe('runContentGrouping', () => {
         message: 'Downloading on-device AI: 42%',
         progress: 42,
       })
+      expect(states).toContainEqual({
+        phase: 'checking',
+        message: 'Preparing on-device AI…',
+        progress: null,
+      })
+      expect(states.some(state => state.message.includes('100%'))).toBe(false)
       expect(session.destroy).toHaveBeenCalledOnce()
     },
   )
+
+  it('shows preparing status instead of downloading 100% when an available model emits loaded=1', async () => {
+    const { model, session } = installModel('available')
+    const { states, onState } = recordStates()
+    model.create.mockImplementation(async (options: CreateOptions) => {
+      options.monitor?.({
+        addEventListener: (_type, listener) => {
+          listener({ loaded: 1 })
+        },
+      })
+      return session
+    })
+
+    await expect(runContentGrouping(new AbortController().signal, onState))
+      .resolves
+      .toEqual(applyResult)
+
+    expect(states).toContainEqual({
+      phase: 'checking',
+      message: 'Preparing on-device AI…',
+      progress: null,
+    })
+    expect(states.some(state => state.phase === 'downloading')).toBe(false)
+    expect(states.some(state => state.message.includes('100%'))).toBe(false)
+  })
 
   it('rejects an unavailable content model without applying or falling back', async () => {
     const { model } = installModel('unavailable')
@@ -274,25 +307,101 @@ describe('runContentGrouping', () => {
     expect(session.destroy).toHaveBeenCalledOnce()
   })
 
-  it('rejects an invalid plan before applying and destroys the session', async () => {
+  it('rejects an invalid plan with no valid tab assignments before applying and destroys the session', async () => {
     const { session } = installModel()
     session.prompt.mockResolvedValue(JSON.stringify({
       groups: [
         {
           name: 'Work',
-          tabIds: [1],
+          tabIds: [999],
         },
       ],
     }))
 
     await expect(runContentGrouping(new AbortController().signal, () => {}))
       .rejects
-      .toThrow('omits tab ID 2')
+      .toThrow('unknown tab ID 999')
 
     expect(browser.runtime.sendMessage).not.toHaveBeenCalledWith(
       expect.objectContaining({ type: 'apply-groups' }),
     )
     expect(session.destroy).toHaveBeenCalledOnce()
+  })
+
+  it('normalizes omitted, duplicate, and out-of-range tab IDs in topics mode into Other', async () => {
+    const { session } = installModel()
+    session.prompt.mockResolvedValue(JSON.stringify({
+      groups: [
+        {
+          name: 'Work',
+          tabIds: [1, 1, 999],
+        },
+        {
+          name: 'work',
+          tabIds: [1],
+        },
+      ],
+    }))
+
+    await expect(runContentGrouping(new AbortController().signal, () => {}))
+      .resolves
+      .toEqual(applyResult)
+
+    expect(browser.runtime.sendMessage).toHaveBeenCalledWith({
+      type: 'apply-groups',
+      windowId: 7,
+      expectedTabIds: [1, 2],
+      plan: {
+        groups: [
+          {
+            name: 'Work',
+            tabIds: [1],
+          },
+          {
+            name: 'Other',
+            tabIds: [2],
+          },
+        ],
+      },
+    })
+  })
+
+  it('normalizes omitted and duplicate tabs in kanban mode into To Do', async () => {
+    const { session } = installModel()
+    session.prompt.mockResolvedValue(JSON.stringify({
+      groups: [
+        {
+          name: 'Done',
+          tabIds: [1, 1, 999],
+        },
+        {
+          name: 'In Progress',
+          tabIds: [],
+        },
+      ],
+    }))
+
+    await expect(runContentGrouping(new AbortController().signal, () => {}, 'kanban'))
+      .resolves
+      .toEqual(applyResult)
+
+    expect(browser.runtime.sendMessage).toHaveBeenCalledWith({
+      type: 'apply-groups',
+      windowId: 7,
+      expectedTabIds: [1, 2],
+      plan: {
+        groups: [
+          {
+            name: 'Done',
+            tabIds: [1],
+          },
+          {
+            name: 'To Do',
+            tabIds: [2],
+          },
+        ],
+      },
+    })
   })
 
   it('maps real multi-digit Chrome tab IDs to compact 1-based indices in prompts and remaps them back', async () => {

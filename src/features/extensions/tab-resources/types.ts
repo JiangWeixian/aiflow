@@ -8,6 +8,12 @@ export interface TabResourceUsage {
   jsMemoryUsed?: number
   network?: number
   sharedProcess: boolean
+  active?: boolean
+  pinned?: boolean
+  audible?: boolean
+  discarded?: boolean
+  frozen?: boolean
+  lastAccessed?: number
 }
 
 export interface TabResourcesMessage {
@@ -23,6 +29,11 @@ export type TabResourcesState
 
 export interface TabResourceSummary {
   tabCount: number
+  runningCount: number
+  discardedCount: number
+  frozenCount: number
+  pinnedOrAudibleCount: number
+  hasProcessMetrics: boolean
   processCount: number
   privateMemory?: number
   jsMemoryUsed?: number
@@ -38,6 +49,10 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function isOptionalFiniteNumber(value: unknown): value is number | undefined {
   return value === undefined || (typeof value === 'number' && Number.isFinite(value))
+}
+
+function isOptionalBoolean(value: unknown): value is boolean | undefined {
+  return value === undefined || typeof value === 'boolean'
 }
 
 function isTabResourceUsage(value: unknown): value is TabResourceUsage {
@@ -56,6 +71,12 @@ function isTabResourceUsage(value: unknown): value is TabResourceUsage {
     && isOptionalFiniteNumber(value.privateMemory)
     && isOptionalFiniteNumber(value.jsMemoryUsed)
     && isOptionalFiniteNumber(value.network)
+    && isOptionalBoolean(value.active)
+    && isOptionalBoolean(value.pinned)
+    && isOptionalBoolean(value.audible)
+    && isOptionalBoolean(value.discarded)
+    && isOptionalBoolean(value.frozen)
+    && isOptionalFiniteNumber(value.lastAccessed)
   )
 }
 
@@ -101,18 +122,43 @@ function sumProcessMetric(
 
 export function summarizeTabResources(usages: readonly TabResourceUsage[]): TabResourceSummary {
   const processes = new Map<number, TabResourceUsage>()
+  let discardedCount = 0
+  let frozenCount = 0
+  let pinnedOrAudibleCount = 0
+
   for (const usage of usages) {
     if (usage.processId >= 0 && !processes.has(usage.processId)) {
       processes.set(usage.processId, usage)
     }
+    if (usage.discarded)
+      discardedCount += 1
+    if (usage.frozen)
+      frozenCount += 1
+    if (usage.pinned || usage.audible)
+      pinnedOrAudibleCount += 1
   }
+
+  const privateMemory = sumProcessMetric(processes, 'privateMemory')
+  const jsMemoryUsed = sumProcessMetric(processes, 'jsMemoryUsed')
+  const cpu = sumProcessMetric(processes, 'cpu')
+  const network = sumProcessMetric(processes, 'network')
+  const hasProcessMetrics = processes.size > 0
+    || privateMemory !== undefined
+    || jsMemoryUsed !== undefined
+    || cpu !== undefined
+    || network !== undefined
 
   return {
     tabCount: usages.length,
+    runningCount: usages.length - discardedCount,
+    discardedCount,
+    frozenCount,
+    pinnedOrAudibleCount,
+    hasProcessMetrics,
     processCount: processes.size,
-    privateMemory: sumProcessMetric(processes, 'privateMemory'),
-    jsMemoryUsed: sumProcessMetric(processes, 'jsMemoryUsed'),
-    cpu: sumProcessMetric(processes, 'cpu'),
-    network: sumProcessMetric(processes, 'network'),
+    privateMemory,
+    jsMemoryUsed,
+    cpu,
+    network,
   }
 }

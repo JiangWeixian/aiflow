@@ -255,12 +255,15 @@ describe('tab actions background execution', () => {
         index: 1,
         title: 'Google Search',
         url: 'https://www.google.com/search?q=test',
+        discarded: true,
+        lastAccessed: Date.now() - 2 * 60 * 60 * 1_000,
       }),
       makeSnapshot({
         id: 933404496,
         index: 2,
         title: 'React Docs',
         url: 'https://react.dev/reference',
+        audible: true,
       }),
     ]
     const session = {
@@ -270,6 +273,10 @@ describe('tab actions background execution', () => {
         expect(input).not.toContain('933404491')
         expect(input).toContain('"id":1')
         expect(input).toContain('"id":2')
+        expect(input).toContain('"domain":"google.com"')
+        expect(input).toContain('"discarded"')
+        expect(input).toContain('"audible"')
+        expect(input).toContain('visited 2h ago')
         return JSON.stringify({
           tabsToClose: [
             { tabId: 1, reason: 'Search results page' },

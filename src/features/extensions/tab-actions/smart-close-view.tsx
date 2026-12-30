@@ -78,8 +78,8 @@ export function SmartCloseView({
         <button
           className={backButtonClassName}
           type="button"
-          aria-label={t('tabActionsBackToTabActions')}
-          title={t('tabActionsBackToTabActions')}
+          aria-label={t('backToCommands')}
+          title={t('backToCommands')}
           onClick={onBack}
         >
           <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">

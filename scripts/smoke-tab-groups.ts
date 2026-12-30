@@ -246,7 +246,8 @@ async function enableGroupTabsExtension(page: Page, host: Locator, shortcut: str
   await input.fill('Back to commands')
   await input.press('Enter')
   await input.fill('')
-  await option(/^Group Tabs/).waitFor({ state: 'visible' })
+  await option(/^Topic/).waitFor({ state: 'visible' })
+  await option(/^Kanban/).waitFor({ state: 'visible' })
   console.log('PASS tab-grouping smoke enables the Group Tabs extension through Manage Extensions')
 }
 
@@ -267,10 +268,6 @@ async function openAndRunGroupTabs(page: Page, host: Locator, shortcut: string, 
     await option(/^Manage Extensions/).waitFor({ state: 'visible' })
   }
 
-  await input.fill('Group Tabs')
-  await option(/^Group Tabs/).waitFor({ state: 'visible' })
-  await input.press('Enter')
-  await option(/^Back to commands/).waitFor({ state: 'visible' })
   const command = option(new RegExp(`^${presetName}`))
   await input.fill(presetName)
   await command.waitFor({ state: 'visible' })
@@ -321,8 +318,7 @@ async function verifyDisableDuringRun(page: Page, host: Locator, shortcut: strin
 
   const input = ui.dialog.locator('input[aria-label="Search commands"]')
   const option = (name: RegExp) => ui.dialog.getByRole('option', { name })
-  await input.fill('Back to commands')
-  await input.press('Enter')
+  await input.fill('')
   const hello = option(/^Hello World/)
   await hello.waitFor({ state: 'visible' })
   assert.notEqual(await hello.getAttribute('aria-disabled'), 'true', 'Hello World should stay available during grouping')
@@ -529,8 +525,7 @@ async function main() {
       'the Topic preset to be disabled during the run',
     )
 
-    // Escape once returns to home; Escape again closes the palette while grouping stays running in background.
-    await commandPage.keyboard.press('Escape')
+    // Escape on home closes the palette while grouping stays running in background.
     await commandPage.keyboard.press('Escape')
     await cancellationUi.dialog.waitFor({ state: 'hidden' })
     const toastCancelButton = host.locator('[data-sonner-toaster]').getByRole('button', { name: 'Cancel', exact: true })

@@ -7,6 +7,11 @@ export interface TabDescriptor {
   title: string
   url: string
   pinned: boolean
+  active?: boolean
+  discarded?: boolean
+  frozen?: boolean
+  audible?: boolean
+  lastAccessed?: number
 }
 
 export interface TabGroupPlan {

@@ -217,11 +217,19 @@ export async function runContentGrouping(
       throw new Error(t('groupTabsUnavailable'))
     }
 
-    if (availability === 'downloadable' || availability === 'downloading') {
+    const needsDownload = availability === 'downloadable' || availability === 'downloading'
+    if (needsDownload) {
       onState({
         phase: 'downloading',
         message: t('groupTabsDownloading', { progress: 0 }),
         progress: 0,
+      })
+    }
+    else {
+      onState({
+        phase: 'checking',
+        message: t('groupTabsPreparingAi'),
+        progress: null,
       })
     }
 
@@ -230,11 +238,20 @@ export async function runContentGrouping(
     try {
       const model = getLanguageModel()
       session = await createGroupingSession(model, signal, (progress) => {
-        if (!sessionReady && !signal.aborted) {
+        if (sessionReady || signal.aborted)
+          return
+        if (needsDownload && progress < 100) {
           onState({
             phase: 'downloading',
             message: t('groupTabsDownloading', { progress }),
             progress,
+          })
+        }
+        else {
+          onState({
+            phase: 'checking',
+            message: t('groupTabsPreparingAi'),
+            progress: null,
           })
         }
       })
