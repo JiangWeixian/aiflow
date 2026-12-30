@@ -1,14 +1,21 @@
 import { getLocale } from '../../i18n'
 
-export type AiProviderKind = 'chrome-local' | 'jev-decisions' | 'openai-compatible'
+export type AiProviderKind
+  = | 'chrome-local'
+    | 'gemini-decisions'
+    | 'jev-decisions'
+    | 'openai-compatible'
 
-export interface JevProviderConfig {
+export interface DecisionsProviderConfig {
   endpoint: string
   model: string
   apiKey: string
   topicLabels: string[]
   smartCloseThreshold: number
 }
+
+export type JevProviderConfig = DecisionsProviderConfig
+export type GeminiDecisionsProviderConfig = DecisionsProviderConfig
 
 export interface OpenAiCompatibleProviderConfig {
   baseUrl: string
@@ -18,6 +25,7 @@ export interface OpenAiCompatibleProviderConfig {
 
 export interface AiProviderSettings {
   provider: AiProviderKind
+  gemini: GeminiDecisionsProviderConfig
   jev: JevProviderConfig
   openai: OpenAiCompatibleProviderConfig
 }
@@ -30,6 +38,8 @@ export interface AiProviderTestResult {
 }
 
 export const AI_PROVIDER_STORAGE_KEY = 'pal-ai-provider-settings'
+export const DEFAULT_GEMINI_DECISIONS_ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/decisions'
+export const DEFAULT_GEMINI_DECISIONS_MODEL = 'gemini-decision-2'
 export const DEFAULT_JEV_ENDPOINT = 'https://openrouter.ai/api/alpha/decisions'
 export const DEFAULT_JEV_MODEL = 'typesafe/jev-1.16'
 export const DEFAULT_JEV_THRESHOLD = 0.65
@@ -67,13 +77,21 @@ export function getDefaultJevTopicLabels(): string[] {
 }
 
 export function createDefaultAiProviderSettings(): AiProviderSettings {
+  const defaultTopics = getDefaultJevTopicLabels()
   return {
     provider: 'chrome-local',
+    gemini: {
+      endpoint: DEFAULT_GEMINI_DECISIONS_ENDPOINT,
+      model: DEFAULT_GEMINI_DECISIONS_MODEL,
+      apiKey: '',
+      topicLabels: [...defaultTopics],
+      smartCloseThreshold: DEFAULT_JEV_THRESHOLD,
+    },
     jev: {
       endpoint: DEFAULT_JEV_ENDPOINT,
       model: DEFAULT_JEV_MODEL,
       apiKey: '',
-      topicLabels: getDefaultJevTopicLabels(),
+      topicLabels: [...defaultTopics],
       smartCloseThreshold: DEFAULT_JEV_THRESHOLD,
     },
     openai: {
@@ -81,6 +99,19 @@ export function createDefaultAiProviderSettings(): AiProviderSettings {
       model: DEFAULT_OPENAI_MODEL,
       apiKey: '',
     },
+  }
+}
+
+export function getActiveAiModelLabel(settings: AiProviderSettings): string {
+  switch (settings.provider) {
+    case 'gemini-decisions':
+      return settings.gemini.model
+    case 'jev-decisions':
+      return settings.jev.model
+    case 'openai-compatible':
+      return settings.openai.model
+    default:
+      return 'chrome-local'
   }
 }
 
@@ -110,8 +141,43 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 export function isAiProviderKind(value: unknown): value is AiProviderKind {
   return value === 'chrome-local'
+    || value === 'gemini-decisions'
     || value === 'jev-decisions'
     || value === 'openai-compatible'
+}
+
+function parseDecisionsConfig(
+  raw: unknown,
+  defaults: DecisionsProviderConfig,
+): DecisionsProviderConfig {
+  const record = isRecord(raw)
+    ? raw
+    : {}
+  const parsedTopicLabels = Array.isArray(record.topicLabels)
+    ? parseTopicLabelsInput(
+        record.topicLabels
+          .filter((item): item is string => typeof item === 'string')
+          .join(','),
+      )
+    : []
+
+  return {
+    endpoint: typeof record.endpoint === 'string' && record.endpoint.trim().length > 0
+      ? record.endpoint.trim()
+      : defaults.endpoint,
+    model: typeof record.model === 'string' && record.model.trim().length > 0
+      ? record.model.trim()
+      : defaults.model,
+    apiKey: typeof record.apiKey === 'string'
+      ? record.apiKey.trim()
+      : '',
+    topicLabels: parsedTopicLabels.length > 0
+      ? parsedTopicLabels
+      : defaults.topicLabels,
+    smartCloseThreshold: typeof record.smartCloseThreshold === 'number'
+      ? clampSmartCloseThreshold(record.smartCloseThreshold)
+      : defaults.smartCloseThreshold,
+  }
 }
 
 export function parseAiProviderSettings(value: unknown): AiProviderSettings {
@@ -123,40 +189,14 @@ export function parseAiProviderSettings(value: unknown): AiProviderSettings {
     ? value.provider
     : defaults.provider
 
-  const rawJev = isRecord(value.jev)
-    ? value.jev
-    : {}
-  const parsedTopicLabels = Array.isArray(rawJev.topicLabels)
-    ? parseTopicLabelsInput(
-        rawJev.topicLabels
-          .filter((item): item is string => typeof item === 'string')
-          .join(','),
-      )
-    : []
-
   const rawOpenAi = isRecord(value.openai)
     ? value.openai
     : {}
 
   return {
     provider,
-    jev: {
-      endpoint: typeof rawJev.endpoint === 'string' && rawJev.endpoint.trim().length > 0
-        ? rawJev.endpoint.trim()
-        : defaults.jev.endpoint,
-      model: typeof rawJev.model === 'string' && rawJev.model.trim().length > 0
-        ? rawJev.model.trim()
-        : defaults.jev.model,
-      apiKey: typeof rawJev.apiKey === 'string'
-        ? rawJev.apiKey.trim()
-        : '',
-      topicLabels: parsedTopicLabels.length > 0
-        ? parsedTopicLabels
-        : defaults.jev.topicLabels,
-      smartCloseThreshold: typeof rawJev.smartCloseThreshold === 'number'
-        ? clampSmartCloseThreshold(rawJev.smartCloseThreshold)
-        : defaults.jev.smartCloseThreshold,
-    },
+    gemini: parseDecisionsConfig(value.gemini, defaults.gemini),
+    jev: parseDecisionsConfig(value.jev, defaults.jev),
     openai: {
       baseUrl: typeof rawOpenAi.baseUrl === 'string' && rawOpenAi.baseUrl.trim().length > 0
         ? rawOpenAi.baseUrl.trim()

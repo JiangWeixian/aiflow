@@ -353,6 +353,9 @@ export function CommandPalette(): React.JSX.Element {
     keywords: [
       'AI Settings',
       'BYOK',
+      'Gemini',
+      'Decisions',
+      'AI Studio',
       'Jev',
       'OpenRouter',
       'OpenAI',

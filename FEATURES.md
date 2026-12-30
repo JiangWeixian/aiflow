@@ -8,7 +8,7 @@ This document expands the product scope in [PRODUCT.md](PRODUCT.md) into user-vi
 | --- | --- | --- | --- |
 | Command Palette | Open, search, and run browser commands from any HTTP/HTTPS page with the keyboard. | Current | `src/contentScripts/components/command-palette.tsx`, `scripts/smoke.ts` |
 | On-Demand Extension Management | Enable or disable optional workflows without cluttering the default command list. | Current | `src/features/extensions/registry.ts`, `src/features/extensions/store.ts`, `test/extensions.test.ts` |
-| AI Settings (BYOK Provider) | Choose between Chrome's built-in local AI, OpenRouter Jev Decisions, or any OpenAI-compatible endpoint. | Current | `src/features/ai-provider/`, `src/background/ai-provider.ts`, `test/ai-provider.test.ts` |
+| AI Settings (BYOK Provider) | Choose between Chrome's built-in local AI, Google AI Studio Gemini Decisions, OpenRouter Jev Decisions, or any OpenAI-compatible endpoint. | Current | `src/features/ai-provider/`, `src/background/ai-provider.ts`, `test/ai-provider.test.ts` |
 | Group Tabs | Organize the current window's tabs into native Chrome tab groups via local or BYOK AI. | Current | `src/features/extensions/group-tabs/`, `scripts/smoke-tab-groups.ts` |
 | Group Tabs Preset Settings | Choose and persist the default classification preset for Group Tabs. | Current | `src/features/extensions/group-tabs/group-tabs-settings-view.tsx`, `test/group-tabs-settings.test.ts` |
 | Tab Resources | Inspect current-window tab activity states on Chrome Stable, plus optional deduplicated process metrics when available. | Current | `src/features/extensions/tab-resources/`, `test/tab-resources.test.ts` |
@@ -103,7 +103,7 @@ Allow users to enable optional extensions when needed and disable them to keep t
 
 ### Purpose
 
-Let users keep Chrome's built-in on-device AI as the zero-setup default or configure a personal OpenRouter Jev (Decisions API) or OpenAI-compatible Chat Completions endpoint for higher-accuracy tab grouping and smart close.
+Let users keep Chrome's built-in on-device AI as the zero-setup default or configure Google AI Studio **Gemini Decisions** (`gemini-decision-2`), OpenRouter **Jev Decisions**, or any **OpenAI-compatible** Chat Completions endpoint for fast, high-accuracy tab grouping and smart close.
 
 ### Entry Points
 
@@ -113,7 +113,7 @@ Let users keep Chrome's built-in on-device AI as the zero-setup default or confi
 
 | Action | Expected Behavior |
 | --- | --- |
-| Select a provider mode (**Chrome Built-in AI**, **OpenRouter Jev**, or **OpenAI-Compatible**) | Updates the active provider card and reveals the matching configuration fields (no remote fields in Chrome Local mode). |
+| Select a provider mode (**Gemini Decisions**, **Jev Decisions**, **OpenAI-Compatible**, or **Chrome Built-in AI**) | Updates the active provider card and reveals the matching configuration fields (no remote fields in Chrome Local mode). |
 | Edit endpoint / Base URL, Model ID, API key, Smart Close threshold, or Topic labels | Validates endpoint scheme (`https://` or `http://localhost` / `http://127.0.0.1`), clamps threshold to `0.50–0.95`, and previews parsed topic labels as chips live. |
 | Click the icon-only visibility toggle on the API key field | Toggles between masked password input and plaintext visibility (`aria-label` and `title` updated accordingly). |
 | Click **Test connection** | Sends a lightweight probe from the background service worker and displays connection status, model name, and latency (or the exact error) in the status line. |

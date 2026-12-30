@@ -27,6 +27,8 @@ const sansInputClassName = 'w-full min-w-0 bg-transparent text-xs text-[var(--gr
 
 function formatProviderName(provider: AiProviderKind): string {
   switch (provider) {
+    case 'gemini-decisions':
+      return t('aiProviderGeminiName')
     case 'jev-decisions':
       return t('aiProviderJevName')
     case 'openai-compatible':
@@ -35,6 +37,8 @@ function formatProviderName(provider: AiProviderKind): string {
       return t('aiProviderChromeName')
   }
 }
+
+type DecisionsTarget = 'gemini' | 'jev'
 
 export function AiSettingsView({
   settings,
@@ -49,8 +53,14 @@ export function AiSettingsView({
   onBack,
 }: AiSettingsViewProps): React.JSX.Element {
   const [draft, setDraft] = useState<AiProviderSettings>(settings)
-  const [topicsText, setTopicsText] = useState(() => settings.jev.topicLabels.join(', '))
-  const [thresholdText, setThresholdText] = useState(() => String(settings.jev.smartCloseThreshold))
+  const [topicsTextByTarget, setTopicsTextByTarget] = useState<Record<DecisionsTarget, string>>(() => ({
+    gemini: settings.gemini.topicLabels.join(', '),
+    jev: settings.jev.topicLabels.join(', '),
+  }))
+  const [thresholdTextByTarget, setThresholdTextByTarget] = useState<Record<DecisionsTarget, string>>(() => ({
+    gemini: String(settings.gemini.smartCloseThreshold),
+    jev: String(settings.jev.smartCloseThreshold),
+  }))
   const [showKey, setShowKey] = useState(false)
   const providerGroupRef = useRef<HTMLDivElement | null>(null)
 
@@ -59,18 +69,34 @@ export function AiSettingsView({
     selected?.focus({ preventScroll: true })
   }, [])
 
-  const previewTopics = parseTopicLabelsInput(topicsText)
+  const activeDecisionsTarget: DecisionsTarget | null = draft.provider === 'gemini-decisions'
+    ? 'gemini'
+    : draft.provider === 'jev-decisions'
+      ? 'jev'
+      : null
+
+  const activeDecisionsTopics = activeDecisionsTarget
+    ? parseTopicLabelsInput(topicsTextByTarget[activeDecisionsTarget])
+    : []
 
   function buildNormalizedDraft(): AiProviderSettings {
-    const parsedThreshold = Number.parseFloat(thresholdText)
+    const geminiTopics = parseTopicLabelsInput(topicsTextByTarget.gemini)
+    const jevTopics = parseTopicLabelsInput(topicsTextByTarget.jev)
     return {
       ...draft,
+      gemini: {
+        ...draft.gemini,
+        topicLabels: geminiTopics.length > 0
+          ? geminiTopics
+          : draft.gemini.topicLabels,
+        smartCloseThreshold: clampSmartCloseThreshold(Number.parseFloat(thresholdTextByTarget.gemini)),
+      },
       jev: {
         ...draft.jev,
-        topicLabels: previewTopics.length > 0
-          ? previewTopics
+        topicLabels: jevTopics.length > 0
+          ? jevTopics
           : draft.jev.topicLabels,
-        smartCloseThreshold: clampSmartCloseThreshold(parsedThreshold),
+        smartCloseThreshold: clampSmartCloseThreshold(Number.parseFloat(thresholdTextByTarget.jev)),
       },
     }
   }
@@ -84,28 +110,35 @@ export function AiSettingsView({
     kind: AiProviderKind
     name: string
     badge: string
-    isByok: boolean
+    isAccent: boolean
     desc: string
   }> = [
+    {
+      kind: 'gemini-decisions',
+      name: t('aiProviderGeminiName'),
+      badge: t('aiProviderBadgeAiStudio'),
+      isAccent: true,
+      desc: t('aiProviderGeminiDesc'),
+    },
     {
       kind: 'jev-decisions',
       name: t('aiProviderJevName'),
       badge: t('aiProviderBadgeByok'),
-      isByok: true,
+      isAccent: true,
       desc: t('aiProviderJevDesc'),
     },
     {
       kind: 'openai-compatible',
       name: t('aiProviderOpenAiName'),
       badge: t('aiProviderBadgeByok'),
-      isByok: true,
+      isAccent: true,
       desc: t('aiProviderOpenAiDesc'),
     },
     {
       kind: 'chrome-local',
       name: t('aiProviderChromeName'),
       badge: t('badgeDefault'),
-      isByok: false,
+      isAccent: false,
       desc: t('aiProviderChromeDesc'),
     },
   ]
@@ -158,7 +191,7 @@ export function AiSettingsView({
 
         <div
           ref={providerGroupRef}
-          className="mb-4 grid grid-cols-3 gap-2 max-[34rem]:grid-cols-1"
+          className="mb-4 grid grid-cols-2 gap-2 max-[34rem]:grid-cols-1"
           role="group"
           aria-label={t('aiProviderGroupAriaLabel')}
         >
@@ -180,7 +213,7 @@ export function AiSettingsView({
                   <span className="text-[13px] font-semibold text-[var(--gray12)]">{card.name}</span>
                   <span
                     className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium ${
-                      card.isByok
+                      card.isAccent
                         ? 'bg-[rgba(51,167,255,0.14)] text-[var(--blue9)]'
                         : 'bg-[var(--gray3)] text-[var(--gray11)]'
                     }`}
@@ -194,46 +227,58 @@ export function AiSettingsView({
           })}
         </div>
 
-        {draft.provider === 'jev-decisions' && (
+        {activeDecisionsTarget && (
           <div className="flex flex-col gap-3 border-t border-[var(--gray6)] pt-4">
             <div className="grid grid-cols-[1.55fr_1fr] gap-2.5 max-[34rem]:grid-cols-1">
               <div>
-                <label className="mb-1 flex items-center justify-between text-xs font-medium text-[var(--gray11)]" htmlFor="pal-jev-endpoint">
+                <label className="mb-1 flex items-center justify-between text-xs font-medium text-[var(--gray11)]" htmlFor={`pal-${activeDecisionsTarget}-endpoint`}>
                   <span>{t('aiProviderEndpointLabel')}</span>
                   <span className="text-[11px] font-normal text-[var(--gray9)]">{t('aiProviderEndpointHint')}</span>
                 </label>
                 <div className={inputWrapClassName}>
                   <input
-                    id="pal-jev-endpoint"
+                    id={`pal-${activeDecisionsTarget}-endpoint`}
                     className={monoInputClassName}
                     type="text"
-                    value={draft.jev.endpoint}
+                    value={draft[activeDecisionsTarget].endpoint}
                     onChange={(event) => {
                       onClearFeedback()
+                      const value = event.target.value
                       setDraft(current => ({
                         ...current,
-                        jev: { ...current.jev, endpoint: event.target.value },
+                        [activeDecisionsTarget]: {
+                          ...current[activeDecisionsTarget],
+                          endpoint: value,
+                        },
                       }))
                     }}
                   />
                 </div>
               </div>
               <div>
-                <label className="mb-1 flex items-center justify-between text-xs font-medium text-[var(--gray11)]" htmlFor="pal-jev-model">
+                <label className="mb-1 flex items-center justify-between text-xs font-medium text-[var(--gray11)]" htmlFor={`pal-${activeDecisionsTarget}-model`}>
                   <span>{t('aiProviderModelLabel')}</span>
-                  <span className="text-[11px] font-normal text-[var(--gray9)]">{t('aiProviderModelHintJev')}</span>
+                  <span className="text-[11px] font-normal text-[var(--gray9)]">
+                    {activeDecisionsTarget === 'gemini'
+                      ? t('aiProviderModelHintGemini')
+                      : t('aiProviderModelHintJev')}
+                  </span>
                 </label>
                 <div className={inputWrapClassName}>
                   <input
-                    id="pal-jev-model"
+                    id={`pal-${activeDecisionsTarget}-model`}
                     className={monoInputClassName}
                     type="text"
-                    value={draft.jev.model}
+                    value={draft[activeDecisionsTarget].model}
                     onChange={(event) => {
                       onClearFeedback()
+                      const value = event.target.value
                       setDraft(current => ({
                         ...current,
-                        jev: { ...current.jev, model: event.target.value },
+                        [activeDecisionsTarget]: {
+                          ...current[activeDecisionsTarget],
+                          model: value,
+                        },
                       }))
                     }}
                   />
@@ -243,23 +288,29 @@ export function AiSettingsView({
 
             <div className="grid grid-cols-[1.55fr_1fr] gap-2.5 max-[34rem]:grid-cols-1">
               <div>
-                <label className="mb-1 flex items-center justify-between text-xs font-medium text-[var(--gray11)]" htmlFor="pal-jev-key">
+                <label className="mb-1 flex items-center justify-between text-xs font-medium text-[var(--gray11)]" htmlFor={`pal-${activeDecisionsTarget}-key`}>
                   <span>{t('aiProviderApiKeyLabel')}</span>
                   <span className="text-[11px] font-normal text-[var(--gray9)]">{t('aiProviderApiKeyHintLocal')}</span>
                 </label>
                 <div className={inputWrapClassName}>
                   <input
-                    id="pal-jev-key"
+                    id={`pal-${activeDecisionsTarget}-key`}
                     className={monoInputClassName}
                     type={showKey ? 'text' : 'password'}
                     autoComplete="off"
-                    value={draft.jev.apiKey}
-                    placeholder="sk-or-v1-..."
+                    value={draft[activeDecisionsTarget].apiKey}
+                    placeholder={activeDecisionsTarget === 'gemini'
+                      ? 'AIza...'
+                      : 'sk-or-v1-...'}
                     onChange={(event) => {
                       onClearFeedback()
+                      const value = event.target.value
                       setDraft(current => ({
                         ...current,
-                        jev: { ...current.jev, apiKey: event.target.value },
+                        [activeDecisionsTarget]: {
+                          ...current[activeDecisionsTarget],
+                          apiKey: value,
+                        },
                       }))
                     }}
                   />
@@ -279,20 +330,24 @@ export function AiSettingsView({
               </div>
 
               <div>
-                <label className="mb-1 flex items-center justify-between text-xs font-medium text-[var(--gray11)]" htmlFor="pal-jev-threshold">
+                <label className="mb-1 flex items-center justify-between text-xs font-medium text-[var(--gray11)]" htmlFor={`pal-${activeDecisionsTarget}-threshold`}>
                   <span>{t('aiProviderThresholdLabel')}</span>
                   <span className="text-[11px] font-normal text-[var(--gray9)]">{t('aiProviderThresholdHint')}</span>
                 </label>
                 <div className={inputWrapClassName}>
                   <input
-                    id="pal-jev-threshold"
+                    id={`pal-${activeDecisionsTarget}-threshold`}
                     className={monoInputClassName}
                     type="text"
                     inputMode="decimal"
-                    value={thresholdText}
+                    value={thresholdTextByTarget[activeDecisionsTarget]}
                     onChange={(event) => {
                       onClearFeedback()
-                      setThresholdText(event.target.value)
+                      const value = event.target.value
+                      setThresholdTextByTarget(current => ({
+                        ...current,
+                        [activeDecisionsTarget]: value,
+                      }))
                     }}
                   />
                 </div>
@@ -300,25 +355,29 @@ export function AiSettingsView({
             </div>
 
             <div>
-              <label className="mb-1 flex items-center justify-between text-xs font-medium text-[var(--gray11)]" htmlFor="pal-jev-topics">
+              <label className="mb-1 flex items-center justify-between text-xs font-medium text-[var(--gray11)]" htmlFor={`pal-${activeDecisionsTarget}-topics`}>
                 <span>{t('aiProviderTopicsLabel')}</span>
                 <span className="text-[11px] font-normal text-[var(--gray9)]">{t('aiProviderTopicsHint')}</span>
               </label>
               <div className={inputWrapClassName}>
                 <input
-                  id="pal-jev-topics"
+                  id={`pal-${activeDecisionsTarget}-topics`}
                   className={sansInputClassName}
                   type="text"
-                  value={topicsText}
+                  value={topicsTextByTarget[activeDecisionsTarget]}
                   onChange={(event) => {
                     onClearFeedback()
-                    setTopicsText(event.target.value)
+                    const value = event.target.value
+                    setTopicsTextByTarget(current => ({
+                      ...current,
+                      [activeDecisionsTarget]: value,
+                    }))
                   }}
                 />
               </div>
-              {previewTopics.length > 0 && (
+              {activeDecisionsTopics.length > 0 && (
                 <div className="mt-2 flex flex-wrap gap-1.5">
-                  {previewTopics.map(topic => (
+                  {activeDecisionsTopics.map(topic => (
                     <span
                       key={topic}
                       className="rounded border border-[var(--gray6)] bg-[var(--gray3)] px-2 py-0.5 text-[11px] text-[var(--gray11)]"

@@ -8,6 +8,7 @@ import { readAiProviderSettings, writeAiProviderSettings } from './store'
 import {
   AI_PROVIDER_STORAGE_KEY,
   createDefaultAiProviderSettings,
+  getActiveAiModelLabel,
   parseAiProviderSettings,
   parseAiProviderTestResult,
 } from './types'
@@ -82,11 +83,7 @@ export function useAiProviderSettings() {
       const fallback: AiProviderTestResult = {
         ok: false,
         latencyMs: 0,
-        model: candidate.provider === 'jev-decisions'
-          ? candidate.jev.model
-          : candidate.provider === 'openai-compatible'
-            ? candidate.openai.model
-            : 'chrome-local',
+        model: getActiveAiModelLabel(candidate),
         message: error instanceof Error
           ? error.message
           : String(error),

@@ -1,6 +1,7 @@
 import type {
   AiProviderSettings,
   AiProviderTestResult,
+  GeminiDecisionsProviderConfig,
   JevProviderConfig,
   OpenAiCompatibleProviderConfig,
 } from '../features/ai-provider/types'
@@ -31,6 +32,24 @@ interface JevRequestPayload {
   model: string
   state: string
   questions: Record<string, JevQuestion>
+}
+
+interface GeminiChoiceQuestion {
+  type: 'choice'
+  criteria: Record<string, string>
+  instructions?: string
+}
+
+interface GeminiDecisionsRequestPayload {
+  model: string
+  input: string
+  questions: Record<string, GeminiChoiceQuestion | JevNoulQuestion>
+}
+
+const KANBAN_CRITERIA: Record<string, string> = {
+  'To Do': 'Unread reference pages, documentation, search results, backlog items, or older/discarded tabs saved for later.',
+  'In Progress': 'Active, audible, or recently visited work tabs, open editors, PRs, dashboards, or tasks currently being worked on.',
+  'Done': 'Completed, merged, closed, confirmed, or receipt/confirmation pages that no longer need action.',
 }
 
 interface JevAnswerEntry {
@@ -74,6 +93,24 @@ function buildAuthHeaders(url: URL, apiKey: string): Record<string, string> {
     headers['X-Title'] = 'pal'
   }
   return headers
+}
+
+function buildGeminiAuthHeaders(apiKey: string): Record<string, string> {
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+  }
+  if (apiKey.trim().length > 0) {
+    headers['x-goog-api-key'] = apiKey.trim()
+  }
+  return headers
+}
+
+function buildTopicCriteria(labels: readonly string[]): Record<string, string> {
+  const criteria: Record<string, string> = {}
+  for (const label of labels) {
+    criteria[label] = `Tabs primarily belonging to the "${label}" topic.`
+  }
+  return criteria
 }
 
 async function readErrorSummary(response: Response): Promise<string> {
@@ -239,6 +276,208 @@ export async function callJevDecisions(
   return answers
 }
 
+export async function callGeminiDecisions(
+  config: GeminiDecisionsProviderConfig,
+  payload: GeminiDecisionsRequestPayload,
+  signal: AbortSignal,
+): Promise<Record<string, JevAnswerEntry>> {
+  const url = validateEndpointUrl(config.endpoint)
+  let response: Response
+  try {
+    response = await fetch(url.toString(), {
+      method: 'POST',
+      headers: buildGeminiAuthHeaders(config.apiKey),
+      body: JSON.stringify(payload),
+      signal,
+    })
+  }
+  catch (error) {
+    if (signal.aborted)
+      throw error
+    const detail = error instanceof Error
+      ? error.message
+      : String(error)
+    throw new Error(`Failed to reach Gemini Decisions endpoint (${url.origin}): ${detail}. Check network and CORS configuration.`)
+  }
+
+  if (!response.ok) {
+    throw new Error(`Gemini Decisions API error (${await readErrorSummary(response)})`)
+  }
+
+  const raw = await response.json() as unknown
+  if (!isRecord(raw) || !isRecord(raw.answers)) {
+    throw new Error('Gemini Decisions API did not return a valid answers object.')
+  }
+
+  const answers: Record<string, JevAnswerEntry> = {}
+  for (const [key, entry] of Object.entries(raw.answers)) {
+    if (isRecord(entry)) {
+      answers[key] = entry as JevAnswerEntry
+    }
+  }
+  return answers
+}
+
+function buildGroupPlanFromAnswers(
+  tabs: readonly TabDescriptor[],
+  choices: readonly string[],
+  answers: Record<string, JevAnswerEntry>,
+  preset: GroupingPreset,
+): TabGroupPlan {
+  const grouped = new Map<string, number[]>()
+  for (const choice of choices) {
+    grouped.set(choice, [])
+  }
+
+  tabs.forEach((tab, index) => {
+    const chosen = extractJevChoice(answers[`tab_${index + 1}`], choices)
+    const bucket = grouped.get(chosen)
+    if (bucket) {
+      bucket.push(tab.id)
+    }
+    else {
+      grouped.set(chosen, [tab.id])
+    }
+  })
+
+  const plan: TabGroupPlan = {
+    groups: [
+      ...grouped.entries(),
+    ]
+      .filter(([, tabIds]) => tabIds.length > 0)
+      .map(([name, tabIds]) => ({ name, tabIds })),
+  }
+
+  assertValidGroupPlan(plan, tabs.map(tab => tab.id), preset)
+  return plan
+}
+
+function buildSmartCloseCandidatesFromAnswers(
+  eligibleTabs: readonly TabActionTabSnapshot[],
+  instruction: string,
+  threshold: number,
+  answers: Record<string, JevAnswerEntry>,
+): SmartCloseCandidate[] {
+  const isZh = getLocale() === 'zh-CN'
+  const scored = eligibleTabs
+    .map((tab, index) => ({
+      tab,
+      probability: extractJevProbability(answers[`tab_${index + 1}`]),
+    }))
+    .filter(item => item.probability >= threshold)
+    .sort((left, right) => right.probability - left.probability)
+
+  return scored.map(({ tab, probability }) => {
+    const pct = Math.round(probability * 100)
+    return {
+      tabId: tab.id,
+      title: tab.title,
+      url: tab.url,
+      reason: isZh
+        ? `置信度 ${pct}% · 符合「${instruction.trim().slice(0, 32)}」`
+        : `${pct}% match · ${instruction.trim().slice(0, 48)}`,
+    }
+  })
+}
+
+export async function groupTabsWithGeminiDecisions(
+  tabs: readonly TabDescriptor[],
+  preset: GroupingPreset,
+  config: GeminiDecisionsProviderConfig,
+  signal: AbortSignal,
+): Promise<TabGroupPlan> {
+  if (tabs.length === 0)
+    throw new Error('No tabs to group')
+
+  const choices = preset === 'kanban'
+    ? [...KANBAN_GROUP_NAMES]
+    : config.topicLabels.length > 0
+      ? [...config.topicLabels]
+      : ['Other']
+  const criteria = preset === 'kanban'
+    ? KANBAN_CRITERIA
+    : buildTopicCriteria(choices)
+
+  const now = Date.now()
+  const lines = tabs.map((tab, index) => formatTabSummaryLine(index + 1, tab, now))
+  const input = [
+    preset === 'kanban'
+      ? 'Browser tabs to classify into Kanban states (To Do, In Progress, Done):'
+      : 'Browser tabs to classify by topic:',
+    ...lines,
+  ].join('\n')
+
+  const questions: Record<string, GeminiChoiceQuestion> = {}
+  tabs.forEach((tab, index) => {
+    const label = index + 1
+    questions[`tab_${label}`] = {
+      type: 'choice',
+      criteria,
+      instructions: preset === 'kanban'
+        ? `Classify tab #${label} ("${tab.title.slice(0, 80)}") into the best Kanban state.`
+        : `Classify tab #${label} ("${tab.title.slice(0, 80)}") into the single best topic category.`,
+    }
+  })
+
+  const answers = await callGeminiDecisions(
+    config,
+    {
+      model: config.model,
+      input,
+      questions,
+    },
+    signal,
+  )
+  signal.throwIfAborted()
+
+  return buildGroupPlanFromAnswers(tabs, choices, answers, preset)
+}
+
+export async function smartCloseWithGeminiDecisions(
+  eligibleTabs: readonly TabActionTabSnapshot[],
+  activeTab: TabActionTabSnapshot | null,
+  instruction: string,
+  config: GeminiDecisionsProviderConfig,
+  signal: AbortSignal,
+): Promise<SmartCloseCandidate[]> {
+  if (eligibleTabs.length === 0)
+    return []
+
+  const now = Date.now()
+  const activeLine = activeTab
+    ? `Active tab (kept open for reference): ${formatTabSummaryLine(0, activeTab, now)}`
+    : 'Active tab: none'
+  const candidateLines = eligibleTabs.map((tab, index) => formatTabSummaryLine(index + 1, tab, now))
+  const input = [
+    `User close instruction: ${instruction.trim()}`,
+    activeLine,
+    'Candidate tabs:',
+    ...candidateLines,
+  ].join('\n')
+
+  const questions: Record<string, JevNoulQuestion> = {}
+  eligibleTabs.forEach((tab, index) => {
+    const label = index + 1
+    questions[`tab_${label}`] = {
+      type: 'noul',
+      instructions: `Should candidate tab #${label} ("${tab.title.slice(0, 80)}") be closed according to the user instruction? Be conservative and answer false if it may still be useful.`,
+    }
+  })
+
+  const answers = await callGeminiDecisions(
+    config,
+    {
+      model: config.model,
+      input,
+      questions,
+    },
+    signal,
+  )
+  signal.throwIfAborted()
+
+  return buildSmartCloseCandidatesFromAnswers(eligibleTabs, instruction, config.smartCloseThreshold, answers)
+}
+
 export async function groupTabsWithJev(
   tabs: readonly TabDescriptor[],
   preset: GroupingPreset,
@@ -286,32 +525,7 @@ export async function groupTabsWithJev(
   )
   signal.throwIfAborted()
 
-  const grouped = new Map<string, number[]>()
-  for (const choice of choices) {
-    grouped.set(choice, [])
-  }
-
-  tabs.forEach((tab, index) => {
-    const chosen = extractJevChoice(answers[`tab_${index + 1}`], choices)
-    const bucket = grouped.get(chosen)
-    if (bucket) {
-      bucket.push(tab.id)
-    }
-    else {
-      grouped.set(chosen, [tab.id])
-    }
-  })
-
-  const plan: TabGroupPlan = {
-    groups: [
-      ...grouped.entries(),
-    ]
-      .filter(([, tabIds]) => tabIds.length > 0)
-      .map(([name, tabIds]) => ({ name, tabIds })),
-  }
-
-  assertValidGroupPlan(plan, tabs.map(tab => tab.id), preset)
-  return plan
+  return buildGroupPlanFromAnswers(tabs, choices, answers, preset)
 }
 
 export async function smartCloseWithJev(
@@ -356,26 +570,7 @@ export async function smartCloseWithJev(
   )
   signal.throwIfAborted()
 
-  const isZh = getLocale() === 'zh-CN'
-  const scored = eligibleTabs
-    .map((tab, index) => ({
-      tab,
-      probability: extractJevProbability(answers[`tab_${index + 1}`]),
-    }))
-    .filter(item => item.probability >= config.smartCloseThreshold)
-    .sort((left, right) => right.probability - left.probability)
-
-  return scored.map(({ tab, probability }) => {
-    const pct = Math.round(probability * 100)
-    return {
-      tabId: tab.id,
-      title: tab.title,
-      url: tab.url,
-      reason: isZh
-        ? `置信度 ${pct}% · 符合「${instruction.trim().slice(0, 32)}」`
-        : `${pct}% match · ${instruction.trim().slice(0, 48)}`,
-    }
-  })
+  return buildSmartCloseCandidatesFromAnswers(eligibleTabs, instruction, config.smartCloseThreshold, answers)
 }
 
 export function resolveOpenAiChatCompletionsUrl(baseUrl: string): URL {
@@ -523,6 +718,9 @@ export async function groupTabsWithProvider(
   preset: GroupingPreset,
   signal: AbortSignal,
 ): Promise<TabGroupPlan> {
+  if (settings.provider === 'gemini-decisions') {
+    return groupTabsWithGeminiDecisions(tabs, preset, settings.gemini, signal)
+  }
   if (settings.provider === 'jev-decisions') {
     return groupTabsWithJev(tabs, preset, settings.jev, signal)
   }
@@ -546,6 +744,9 @@ export async function smartCloseWithProvider(
   signal: AbortSignal,
   fallbackReason?: string,
 ): Promise<SmartCloseCandidate[]> {
+  if (settings.provider === 'gemini-decisions') {
+    return smartCloseWithGeminiDecisions(eligibleTabs, activeTab, instruction, settings.gemini, signal)
+  }
   if (settings.provider === 'jev-decisions') {
     return smartCloseWithJev(eligibleTabs, activeTab, instruction, settings.jev, signal)
   }
@@ -582,6 +783,30 @@ export async function testAiProviderConnection(
       latencyMs: Date.now() - startedAt,
       model: 'Chrome Built-in AI',
       message: available,
+    }
+  }
+
+  if (settings.provider === 'gemini-decisions') {
+    const answers = await callGeminiDecisions(
+      settings.gemini,
+      {
+        model: settings.gemini.model,
+        input: 'Connection test for pal browser extension.',
+        questions: {
+          ping: {
+            type: 'noul',
+            instructions: 'Is this a connection test message?',
+          },
+        },
+      },
+      signal,
+    )
+    const prob = extractJevProbability(answers.ping)
+    return {
+      ok: true,
+      latencyMs: Date.now() - startedAt,
+      model: settings.gemini.model,
+      message: `noul=${prob.toFixed(2)}`,
     }
   }
 

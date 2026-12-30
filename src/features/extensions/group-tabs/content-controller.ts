@@ -12,6 +12,7 @@ import type {
 import browser from 'webextension-polyfill'
 import { t } from '../../../i18n'
 import { readAiProviderSettings } from '../../ai-provider/store'
+import { getActiveAiModelLabel } from '../../ai-provider/types'
 import {
   createGroupingSession,
   getLanguageModel,
@@ -210,9 +211,7 @@ export async function runContentGrouping(
     const providerSettings = await readAiProviderSettings()
     signal.throwIfAborted()
     if (providerSettings.provider !== 'chrome-local') {
-      const modelLabel = providerSettings.provider === 'jev-decisions'
-        ? providerSettings.jev.model
-        : providerSettings.openai.model
+      const modelLabel = getActiveAiModelLabel(providerSettings)
       return await runRemoteProviderGrouping(signal, onState, preset, modelLabel)
     }
 

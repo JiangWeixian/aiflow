@@ -10,7 +10,7 @@ pal is a Manifest V3 Chrome extension that injects a keyboard-driven command pal
 ## Requirements
 
 - Chrome or Chromium with Manifest V3 support.
-  - On-device AI uses Chrome's built-in `LanguageModel` API by default, or any configured BYOK provider (**OpenRouter Jev Decisions** / **OpenAI-compatible**).
+  - On-device AI uses Chrome's built-in `LanguageModel` API by default, or any configured BYOK provider (**Google AI Studio Gemini Decisions**, **OpenRouter Jev Decisions**, or **OpenAI-compatible**).
   - **Tab Resources** works on Chrome Stable using `chrome.tabs` activity signals (`active`, `pinned`, `audible`, `discarded`, `frozen`, `lastAccessed`) and enriches with process metrics automatically when `chrome.processes` is available.
 - Node.js `>=22.22.1` (from `package.json`).
 - Corepack with `pnpm@12.31.0` (from `package.json`).
@@ -43,7 +43,7 @@ pal is a Manifest V3 Chrome extension that injects a keyboard-driven command pal
 - Press `Command+J` on macOS or `Control+J` on other platforms to toggle the palette.
 - Type to filter commands directly from a flat Raycast-style home list. On Chinese (`zh-CN`) browser locales, commands render in Chinese while keeping English search keywords.
 - Use `ArrowUp` and `ArrowDown` to move selection, `Enter` to run, `Backspace` (on an empty search box) to return from sub-views, and `Escape` to step back or close.
-- Run **Hello World** to display a greeting in the result bar, or open **AI Settings** to switch between Chrome's built-in local AI, **OpenRouter Jev (Decisions API)**, and **OpenAI-Compatible (BYOK)** endpoints.
+- Run **Hello World** to display a greeting in the result bar, or open **AI Settings** to switch between Chrome's built-in local AI, **Google AI Studio Gemini Decisions**, **OpenRouter Jev (Decisions API)**, and **OpenAI-Compatible (BYOK)** endpoints.
 
 ### On-demand extensions
 
