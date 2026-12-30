@@ -4,6 +4,7 @@ import type { TabResourcesState, TabResourceUsage } from './types'
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 
 import { formatTime, t } from '../../../i18n'
+import { matchesPinyinFields } from '../../search/pinyin-search'
 import { formatBytes, summarizeTabResources } from './types'
 
 interface TabResourcesViewProps {
@@ -181,7 +182,7 @@ export function TabResourcesView({ state, onRefresh, onBack }: TabResourcesViewP
   }, [loading])
 
   const visibleUsages = useMemo(() => {
-    const query = filter.trim().toLowerCase()
+    const query = filter.trim()
     if (!query)
       return usages
     return usages.filter((usage) => {
@@ -189,7 +190,7 @@ export function TabResourcesView({ state, onRefresh, onBack }: TabResourcesViewP
       const pidText = usage.processId >= 0
         ? String(usage.processId)
         : ''
-      return `${usage.title} ${usage.url} ${pidText} ${statusText}`.toLowerCase().includes(query)
+      return matchesPinyinFields(query, usage.title, usage.url, pidText, statusText)
     })
   }, [filter, usages])
 

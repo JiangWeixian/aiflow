@@ -4,6 +4,42 @@ export type DeterministicTabAction
     | 'close-right'
     | 'close-duplicates'
     | 'discard-inactive'
+    | 'copy-url'
+    | 'copy-markdown'
+    | 'copy-all-markdown'
+    | 'toggle-pin'
+    | 'toggle-mute'
+    | 'mute-others'
+    | 'duplicate-current'
+    | 'switch-last-tab'
+    | 'hard-reload'
+    | 'toggle-collapse-groups'
+    | 'ungroup-all'
+    | 'focus-audible'
+    | 'open-incognito'
+    | 'move-to-new-window'
+    | 'toggle-fullscreen'
+    | 'go-root'
+    | 'go-parent'
+
+export interface SwitchTabEntry {
+  id: number
+  windowId: number
+  index: number
+  title: string
+  url: string
+  pinned: boolean
+  active: boolean
+  audible: boolean
+  discarded: boolean
+  lastAccessed?: number
+}
+
+export interface SwitchTabListResult {
+  currentWindowId: number
+  activeTabId: number | null
+  tabs: SwitchTabEntry[]
+}
 
 export interface TabActionTabSnapshot {
   id: number
@@ -41,6 +77,8 @@ export interface SmartCloseAnalysisResult {
 export interface DeterministicTabActionResult {
   action: DeterministicTabAction
   affectedCount: number
+  state?: boolean
+  detail?: string
 }
 
 export interface CloseSelectedTabsResult {
@@ -50,6 +88,8 @@ export interface CloseSelectedTabsResult {
 export type TabActionsMessage
   = | { type: 'tab-actions-run', action: DeterministicTabAction }
     | { type: 'tab-actions-list-tabs' }
+    | { type: 'tab-actions-list-all-tabs' }
+    | { type: 'tab-actions-activate-tab', tabId: number, windowId: number }
     | { type: 'tab-actions-close-selected', windowId: number, tabIds: number[] }
     | { type: 'tab-actions-smart-close-background', runId: string, instruction: string }
     | { type: 'tab-actions-smart-close-cancel', runId: string }
@@ -68,6 +108,99 @@ export function isDeterministicTabAction(value: unknown): value is Deterministic
     || value === 'close-right'
     || value === 'close-duplicates'
     || value === 'discard-inactive'
+    || value === 'copy-url'
+    || value === 'copy-markdown'
+    || value === 'copy-all-markdown'
+    || value === 'toggle-pin'
+    || value === 'toggle-mute'
+    || value === 'mute-others'
+    || value === 'duplicate-current'
+    || value === 'switch-last-tab'
+    || value === 'hard-reload'
+    || value === 'toggle-collapse-groups'
+    || value === 'ungroup-all'
+    || value === 'focus-audible'
+    || value === 'open-incognito'
+    || value === 'move-to-new-window'
+    || value === 'toggle-fullscreen'
+    || value === 'go-root'
+    || value === 'go-parent'
+}
+
+export function resolveSiteRootUrl(rawUrl: string): string | null {
+  try {
+    const parsed = new URL(rawUrl)
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:')
+      return null
+    const rootUrl = `${parsed.origin}/`
+    return rawUrl === rootUrl
+      ? null
+      : rootUrl
+  }
+  catch {
+    return null
+  }
+}
+
+export function resolveParentUrl(rawUrl: string): string | null {
+  try {
+    const parsed = new URL(rawUrl)
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:')
+      return null
+    if (parsed.hash) {
+      parsed.hash = ''
+      return parsed.toString()
+    }
+    if (parsed.search) {
+      parsed.search = ''
+      return parsed.toString()
+    }
+    const segments = parsed.pathname.split('/').filter(Boolean)
+    if (segments.length === 0)
+      return null
+    segments.pop()
+    parsed.pathname = segments.length > 0
+      ? `/${segments.join('/')}/`
+      : '/'
+    const nextUrl = parsed.toString()
+    return nextUrl === rawUrl
+      ? null
+      : nextUrl
+  }
+  catch {
+    return null
+  }
+}
+
+function isSwitchTabEntry(value: unknown): value is SwitchTabEntry {
+  return isRecord(value)
+    && isInteger(value.id)
+    && isInteger(value.windowId)
+    && isInteger(value.index)
+    && typeof value.title === 'string'
+    && typeof value.url === 'string'
+    && typeof value.pinned === 'boolean'
+    && typeof value.active === 'boolean'
+    && typeof value.audible === 'boolean'
+    && typeof value.discarded === 'boolean'
+    && isOptionalFiniteNumber(value.lastAccessed)
+}
+
+export function parseSwitchTabListResult(value: unknown): SwitchTabListResult {
+  if (
+    !isRecord(value)
+    || !isInteger(value.currentWindowId)
+    || (value.activeTabId !== null && !isInteger(value.activeTabId))
+    || !Array.isArray(value.tabs)
+    || !value.tabs.every(isSwitchTabEntry)
+  ) {
+    throw new Error('Received an invalid tab list response from background.')
+  }
+  return {
+    currentWindowId: value.currentWindowId,
+    activeTabId: value.activeTabId,
+    tabs: value.tabs,
+  }
 }
 
 export function parseDeterministicTabActionResult(value: unknown): DeterministicTabActionResult {
@@ -76,13 +209,61 @@ export function parseDeterministicTabActionResult(value: unknown): Deterministic
     || !isDeterministicTabAction(value.action)
     || !isInteger(value.affectedCount)
     || value.affectedCount < 0
+    || (value.state !== undefined && typeof value.state !== 'boolean')
+    || (value.detail !== undefined && typeof value.detail !== 'string')
   ) {
     throw new Error('Received an invalid tab action response from background.')
   }
-  return {
+  const result: DeterministicTabActionResult = {
     action: value.action,
     affectedCount: value.affectedCount,
   }
+  if (value.state !== undefined)
+    result.state = value.state
+  if (value.detail !== undefined)
+    result.detail = value.detail
+  return result
+}
+
+export function formatMarkdownLink(title: string, url: string): string {
+  const cleanUrl = url.trim()
+  const escapedTitle = title
+    .trim()
+    .replaceAll('[', '\\[')
+    .replaceAll(']', '\\]')
+  return `[${escapedTitle || cleanUrl}](${cleanUrl})`
+}
+
+export function selectPreviousTabId(
+  tabs: readonly TabActionTabSnapshot[],
+  activeTabId: number | null,
+  trackedPreviousTabId: number | null,
+): number | null {
+  if (
+    trackedPreviousTabId !== null
+    && trackedPreviousTabId !== activeTabId
+    && tabs.some(tab => tab.id === trackedPreviousTabId)
+  ) {
+    return trackedPreviousTabId
+  }
+
+  const others = tabs.filter(tab => tab.id !== activeTabId && !tab.active)
+  if (others.length === 0)
+    return null
+
+  const withAccessTime = others
+    .filter((tab): tab is TabActionTabSnapshot & { lastAccessed: number } =>
+      typeof tab.lastAccessed === 'number' && Number.isFinite(tab.lastAccessed),
+    )
+    .sort((left, right) => right.lastAccessed - left.lastAccessed)
+  if (withAccessTime.length > 0)
+    return withAccessTime[0].id
+
+  const ordered = [...tabs].sort((left, right) => left.index - right.index)
+  const activeIndex = ordered.findIndex(tab => tab.id === activeTabId || tab.active)
+  if (activeIndex > 0)
+    return ordered[activeIndex - 1].id
+  return others[0].id
 }
 
 export function parseCloseSelectedTabsResult(value: unknown): CloseSelectedTabsResult {
@@ -235,6 +416,9 @@ export function selectTabsForDeterministicAction(
           && !tab.audible,
         )
         .map(tab => tab.id)
+
+    default:
+      return []
   }
 }
 

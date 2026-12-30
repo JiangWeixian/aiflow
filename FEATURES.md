@@ -33,7 +33,8 @@ Provide one fast, keyboard-first overlay on HTTP and HTTPS pages for searching a
 | Action | Expected Behavior |
 | --- | --- |
 | Press toggle shortcut while closed | Opens the centered palette with search input focused and displays available commands in a single flat Raycast-style list (**Commands** when idle, **Results** while searching), showing each command title with an inline muted extension subtitle and a right-aligned category label (`Command`, `View`, or `Settings`). |
-| Type in the search field | Filters visible commands live by title, extension name, and bilingual keywords; displays an empty message if nothing matches. |
+| Type in the search field | Filters visible commands live by title, extension name, bilingual keywords, **fzf** fuzzy subsequence matching, and **Pinyin** (full Pinyin or first-letter initials); switches the heading to **Results** and displays an empty message if nothing matches. |
+| Press `Shift+Command+P` (macOS) / `Alt+P` or click a row's pin icon | Pins or unpins the command in the top **Pinned** section, persisted in `chrome.storage.local` (`pal-pinned-commands`) and synchronized across open tabs. |
 | Press `ArrowUp` / `ArrowDown` | Moves selection across enabled commands and scrolls the active item into view without losing keyboard focus. |
 | Press `Enter` or click a command | Executes an action command (clearing prior status first) or navigates into a real sub-view (clearing search while preserving focus). |
 | Select **Hello World** | Displays `Hello from pal.` (or `来自 pal 的问候。` in `zh-CN`) in the command result status bar. |
@@ -318,6 +319,12 @@ Combine instant deterministic tab cleanup operations with a safe, preview-first 
 
 | Action | Expected Behavior |
 | --- | --- |
+| Run **Switch Tab** | Opens a live cross-window tab switcher with fuzzy + Pinyin search across titles, domains, and states; pressing `Enter` focuses the tab's window and activates it. |
+| Run **Copy Current URL** / **Copy as Markdown Link** / **Copy All Tabs as Markdown** | Copies the active page URL, escaped `[Title](URL)`, or a Markdown list of all current-window tabs to the clipboard immediately and shows a Sonner confirmation toast. |
+| Run **Switch to Last Active Tab** | Activates the previously visited tab in the current window using tracked MRU history (`chrome.storage.session`) with automatic `lastAccessed` fallback. |
+| Run **Toggle Pin Current Tab** / **Toggle Mute Current Tab** / **Mute Other Tabs** / **Duplicate Current Tab** / **Hard Reload Current Tab** | Pins/unpins, mutes/unmutes, silences other audible tabs, duplicates, or cache-bypasses reload on the active tab and reports the updated state via status bar and Sonner toast. |
+| Run **Toggle Collapse All Tab Groups** / **Ungroup All Tabs** / **Go to Audible Tab** | Collapses/expands all current-window tab groups, ungroups every grouped tab in one step, or focuses the currently playing audible tab across windows. |
+| Run **Open Current Page in Incognito** / **Move Tab to New Window** / **Toggle Fullscreen** / **Go to Site Root** / **Go Up One URL Level** | Opens the active page in Incognito, detaches the active tab into a normal window, toggles browser fullscreen, or jumps to the site root / parent path. |
 | Run **Close Current Tab** / **Close Other Tabs** / **Close Tabs to Right** / **Close Duplicate Tabs** | Executes immediately via Chrome's tabs API (batch actions skip pinned tabs; duplicate closing preserves active/pinned copies) and reports the result in the status bar and a Sonner toast. |
 | Run **Discard Inactive Tabs** | Discards inactive, unpinned, non-audible tabs to free memory without closing them, reporting the discarded count. |
 | Open **Smart Close Tabs (AI)** and analyze an intent or preset (`Cmd/Ctrl+Enter` or click **Analyze**) | Runs analysis via the active AI provider (Chrome Local AI, OpenRouter Jev `noul` probability scoring, or OpenAI-compatible BYOK) while displaying a Sonner loading toast. Users can press `Escape` to keep browsing while analysis continues. |

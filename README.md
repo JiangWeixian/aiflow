@@ -41,7 +41,8 @@ pal is a Manifest V3 Chrome extension that injects a keyboard-driven command pal
 ### Command palette
 
 - Press `Command+J` on macOS or `Control+J` on other platforms to toggle the palette.
-- Type to filter commands directly from a flat Raycast-style home list. On Chinese (`zh-CN`) browser locales, commands render in Chinese while keeping English search keywords.
+- Type to filter commands directly from a flat Raycast-style home list. Supports English, Chinese, **fzf** fuzzy matching (`cpurl` → `Copy Current URL`, `mext` → `Manage Extensions`), and **Pinyin** (full Pinyin or first-letter initials such as `glkz` → `管理扩展`) across commands, Switch Tab, and Tab Resources.
+- Press `Shift+Command+P` (macOS) / `Alt+P` (all platforms) or click a row's pin icon to pin favorite commands to a top **Pinned** section synced across tabs.
 - Use `ArrowUp` and `ArrowDown` to move selection, `Enter` to run, `Backspace` (on an empty search box) to return from sub-views, and `Escape` to step back or close.
 - Run **Hello World** to display a greeting in the result bar, or open **AI Settings** to switch between Chrome's built-in local AI, **Google AI Studio Gemini Decisions**, **OpenRouter Jev (Decisions API)**, and **OpenAI-Compatible (BYOK)** endpoints.
 
@@ -54,7 +55,7 @@ Built-in commands load automatically. **Group Tabs**, **Tab Resources**, **Windo
 3. Run **Group Tabs by Topic** (inferred topic groups), **Group Tabs by Kanban** (`To Do`, `In Progress`, `Done`), or **Group Tabs Preset Settings** from **Group Tabs**. Grouping keeps running in the background with a cancellable Sonner progress toast if you close the palette.
 4. Open **Tab Resources** to inspect live tab states (`active`, `pinned`, `audible`, `discarded`, `frozen`, `lastAccessed`) plus optional process metrics when available, filter by title/URL/PID, and refresh on demand.
 5. Run **Pop Out Current Tab**, **Dock Back to Main Window**, or **Dock All Mini Windows** from **Window Management** to manage unlimited side mini windows without reloading tabs.
-6. Run deterministic **Tab Actions** (close current/other/right/duplicate tabs, discard inactive tabs) or open **Smart Close Tabs (AI)** for dry-run preview and background Sonner toast notifications.
+6. Run **Switch Tab** (fuzzy + Pinyin jump across all open tabs), deterministic Arc-style **Tab Actions** (copy URL / Markdown / all tabs as Markdown, switch to last active tab, pin/mute/mute-others/duplicate/hard-reload, collapse or ungroup all tab groups, go to audible tab, open in Incognito, move to new window, toggle fullscreen, go to site root/parent path, close current/other/right/duplicate tabs, discard inactive tabs), or **Smart Close Tabs (AI)** for dry-run preview and background Sonner toast notifications.
 
 ### Localization
 
@@ -67,6 +68,7 @@ Persistent extension settings live in `chrome.storage.local` and synchronize acr
 | Option | Type | Default | Example | Description |
 | --- | --- | --- | --- | --- |
 | `pal-enabled-extensions` | `('group-tabs' \| 'tab-resources' \| 'window-management' \| 'tab-actions')[]` | `[]` | `["group-tabs", "tab-actions"]` | Enabled on-demand extension IDs parsed by `parseEnabledExtensionIds` in `src/features/extensions/registry.ts`. |
+| `pal-pinned-commands` | `string[]` | `[]` | `["group-tabs:topics", "tab-actions:copy-url"]` | Ordered pinned command IDs rendered in the top **Pinned** section parsed by `parsePinnedCommandIds` in `src/features/pinned-commands/store.ts`. |
 | `pal-group-tabs-settings` | `{ defaultPreset: 'topics' \| 'kanban' }` | `{ defaultPreset: 'topics' }` | `{ "defaultPreset": "kanban" }` | Default Group Tabs preset parsed by `parseDefaultPreset` in `src/features/extensions/group-tabs/settings-store.ts`. |
 | `pal-ai-provider-settings` | `AiProviderSettings` | `{ provider: 'chrome-local', jev: { endpoint: 'https://openrouter.ai/api/alpha/decisions', model: 'typesafe/jev-1.16', apiKey: '', topicLabels: <locale default>, smartCloseThreshold: 0.65 }, openai: { baseUrl: 'https://openrouter.ai/api/v1', model: 'google/gemini-2.5-flash', apiKey: '' } }` | `{ "provider": "jev-decisions", "jev": { "model": "typesafe/jev-1.16" } }` | Active AI provider and BYOK configuration parsed by `parseAiProviderSettings` in `src/features/ai-provider/types.ts`. |
 | `pal-window-management-state` (`storage.session`) | `ManagedMiniWindow[]` | `[]` | `[]` | Active popped-out mini windows and saved main-window bounds parsed by `parseManagedMiniWindows` in `src/features/extensions/window-management/types.ts`. |

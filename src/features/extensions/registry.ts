@@ -38,6 +38,7 @@ export interface ExtensionActions {
   dockAllMiniWindows: () => void
   runTabAction: (action: DeterministicTabAction) => void
   openSmartClose: () => void
+  openSwitchTab?: () => void
 }
 
 const ON_DEMAND_EXTENSION_IDS = new Set<string>([
@@ -62,6 +63,7 @@ export function createExtensionDefinitions(
     [TAB_ACTIONS_EXTENSION_ID]: createTabActionsExtension({
       runDeterministicAction: actions.runTabAction,
       openSmartClose: actions.openSmartClose,
+      openSwitchTab: actions.openSwitchTab ?? (() => undefined),
     }),
   }
 }

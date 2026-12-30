@@ -12,8 +12,12 @@ import browser from 'webextension-polyfill'
 import { t } from '../../../i18n'
 import { runSmartCloseAnalysis } from './smart-close-controller'
 import {
+  formatMarkdownLink,
   parseCloseSelectedTabsResult,
   parseDeterministicTabActionResult,
+  parseTabActionsWindowSnapshot,
+  resolveParentUrl,
+  resolveSiteRootUrl,
 } from './types'
 
 const SMART_CLOSE_TOAST_ID = 'pal-smart-close'
@@ -57,6 +61,44 @@ function formatTabCount(count: number): string {
   )
 }
 
+function formatGroupCount(count: number): string {
+  return t(
+    count === 1
+      ? 'groupCountOne'
+      : 'groupCountOther',
+    { count },
+  )
+}
+
+async function writeTextToClipboard(text: string): Promise<void> {
+  if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(text)
+      return
+    }
+    catch {
+      // Fall back to execCommand when Clipboard API requires active page focus.
+    }
+  }
+
+  const textarea = document.createElement('textarea')
+  textarea.value = text
+  textarea.setAttribute('readonly', '')
+  textarea.style.position = 'fixed'
+  textarea.style.top = '-9999px'
+  textarea.style.opacity = '0'
+  document.body.append(textarea)
+  try {
+    textarea.select()
+    const ok = document.execCommand('copy')
+    if (!ok)
+      throw new Error('Failed to copy to clipboard.')
+  }
+  finally {
+    textarea.remove()
+  }
+}
+
 function formatDeterministicResult(result: DeterministicTabActionResult): string {
   if (result.affectedCount === 0) {
     switch (result.action) {
@@ -70,14 +112,90 @@ function formatDeterministicResult(result: DeterministicTabActionResult): string
         return t('tabActionsNoDuplicateTabsMessage')
       case 'discard-inactive':
         return t('tabActionsNoDiscardTabsMessage')
+      case 'switch-last-tab':
+        return t('tabActionsNoLastTabMessage')
+      case 'toggle-collapse-groups':
+        return t('tabActionsNoTabGroupsMessage')
+      case 'focus-audible':
+        return t('tabActionsNoAudibleTabMessage')
+      case 'mute-others':
+        return t('tabActionsNoOtherAudibleTabsMessage')
+      case 'ungroup-all':
+        return t('tabActionsNoTabGroupsMessage')
+      case 'move-to-new-window':
+        return t('tabActionsSingleTabWindowMessage')
+      case 'go-root':
+      case 'go-parent':
+        return t('tabActionsAlreadyAtRootMessage')
+      default:
+        return t('tabActionsNoTabToClose')
     }
   }
 
-  const tabs = formatTabCount(result.affectedCount)
-  if (result.action === 'discard-inactive') {
-    return t('tabActionsDiscardedTabsMessage', { tabs })
+  switch (result.action) {
+    case 'discard-inactive':
+      return t('tabActionsDiscardedTabsMessage', {
+        tabs: formatTabCount(result.affectedCount),
+      })
+    case 'copy-url':
+      return t('tabActionsCopiedUrlMessage')
+    case 'copy-markdown':
+      return t('tabActionsCopiedMarkdownMessage')
+    case 'copy-all-markdown':
+      return t('tabActionsCopiedAllMarkdownMessage', {
+        tabs: formatTabCount(result.affectedCount),
+      })
+    case 'toggle-pin':
+      return result.state
+        ? t('tabActionsPinnedMessage')
+        : t('tabActionsUnpinnedMessage')
+    case 'toggle-mute':
+      return result.state
+        ? t('tabActionsMutedMessage')
+        : t('tabActionsUnmutedMessage')
+    case 'mute-others':
+      return t('tabActionsMutedOtherTabsMessage', {
+        tabs: formatTabCount(result.affectedCount),
+      })
+    case 'duplicate-current':
+      return t('tabActionsDuplicatedMessage')
+    case 'hard-reload':
+      return t('tabActionsHardReloadedMessage')
+    case 'switch-last-tab':
+      return result.detail
+        ? t('tabActionsSwitchedLastTabDetailMessage', { title: result.detail })
+        : t('tabActionsSwitchedLastTabMessage')
+    case 'toggle-collapse-groups': {
+      const groups = formatGroupCount(result.affectedCount)
+      return result.state
+        ? t('tabActionsCollapsedGroupsMessage', { groups })
+        : t('tabActionsExpandedGroupsMessage', { groups })
+    }
+    case 'ungroup-all':
+      return t('tabActionsUngroupedTabsMessage', {
+        tabs: formatTabCount(result.affectedCount),
+      })
+    case 'focus-audible':
+      return result.detail
+        ? t('tabActionsFocusedAudibleDetailMessage', { title: result.detail })
+        : t('tabActionsFocusedAudibleMessage')
+    case 'open-incognito':
+      return t('tabActionsOpenedIncognitoMessage')
+    case 'move-to-new-window':
+      return t('tabActionsMovedToNewWindowMessage')
+    case 'toggle-fullscreen':
+      return result.state
+        ? t('tabActionsEnteredFullscreenMessage')
+        : t('tabActionsExitedFullscreenMessage')
+    case 'go-root':
+      return t('tabActionsNavigatedRootMessage')
+    case 'go-parent':
+      return t('tabActionsNavigatedParentMessage')
+    default:
+      return t('tabActionsClosedTabsMessage', {
+        tabs: formatTabCount(result.affectedCount),
+      })
   }
-  return t('tabActionsClosedTabsMessage', { tabs })
 }
 
 export function useTabActions(options: {
@@ -114,6 +232,60 @@ export function useTabActions(options: {
     deterministicRunningRef.current = true
     setTabActionActive(true)
     try {
+      if (action === 'copy-url' || action === 'copy-markdown') {
+        const url = window.location.href
+        const text = action === 'copy-markdown'
+          ? formatMarkdownLink(document.title, url)
+          : url
+        await writeTextToClipboard(text)
+        const message = formatDeterministicResult({ action, affectedCount: 1, detail: text })
+        setResult(message)
+        toast.success(message, {
+          description: text.length > 96
+            ? `${text.slice(0, 96)}…`
+            : text,
+        })
+        return
+      }
+
+      if (action === 'copy-all-markdown') {
+        const rawSnapshot: unknown = await browser.runtime.sendMessage({
+          type: 'tab-actions-list-tabs',
+        } satisfies TabActionsMessage)
+        const snapshot = parseTabActionsWindowSnapshot(rawSnapshot)
+        const ordered = [...snapshot.tabs].sort((left, right) => left.index - right.index)
+        const lines = ordered
+          .filter(tab => tab.url.trim().length > 0)
+          .map(tab => `- ${formatMarkdownLink(tab.title, tab.url)}`)
+        if (lines.length === 0) {
+          const message = t('tabActionsNoTabToClose')
+          setResult(message)
+          toast.info(message)
+          return
+        }
+        await writeTextToClipboard(lines.join('\n'))
+        const message = formatDeterministicResult({ action, affectedCount: lines.length })
+        setResult(message)
+        toast.success(message)
+        return
+      }
+
+      if (action === 'go-root' || action === 'go-parent') {
+        const nextUrl = action === 'go-root'
+          ? resolveSiteRootUrl(window.location.href)
+          : resolveParentUrl(window.location.href)
+        if (!nextUrl) {
+          const message = formatDeterministicResult({ action, affectedCount: 0 })
+          setResult(message)
+          toast.info(message)
+          return
+        }
+        const message = formatDeterministicResult({ action, affectedCount: 1 })
+        setResult(message)
+        window.location.assign(nextUrl)
+        return
+      }
+
       const raw: unknown = await browser.runtime.sendMessage({
         type: 'tab-actions-run',
         action,

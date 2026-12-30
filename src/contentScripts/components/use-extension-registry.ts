@@ -30,6 +30,7 @@ export function useExtensionRegistry(
   dockAllMiniWindows: () => void,
   runTabAction: (action: DeterministicTabAction) => void,
   openSmartClose: () => void,
+  openSwitchTab: () => void,
 ) {
   const definitions = useMemo(
     () => createExtensionDefinitions({
@@ -42,6 +43,7 @@ export function useExtensionRegistry(
       dockAllMiniWindows,
       runTabAction,
       openSmartClose,
+      openSwitchTab,
     }),
     [
       onHello,
@@ -53,6 +55,7 @@ export function useExtensionRegistry(
       dockAllMiniWindows,
       runTabAction,
       openSmartClose,
+      openSwitchTab,
     ],
   )
   const store = useMemo(

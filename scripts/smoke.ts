@@ -542,6 +542,31 @@ async function verifyExtensionLifecycle(page: Page, host: Locator, shortcut: str
   const toastBg = await toastItem.evaluate(el => getComputedStyle(el).backgroundColor)
   assert.equal(toastBg, 'rgb(24, 24, 27)', 'Sonner toast should be styled inside Shadow DOM')
 
+  await select('Copy Current URL')
+  await resultStatus.getByText('Copied current URL.', { exact: true }).waitFor({ state: 'visible' })
+  await select('Toggle Pin Current Tab')
+  await resultStatus.getByText('Pinned current tab.', { exact: true }).waitFor({ state: 'visible' })
+  await select('Toggle Pin Current Tab')
+  await resultStatus.getByText('Unpinned current tab.', { exact: true }).waitFor({ state: 'visible' })
+
+  await select('Switch Tab')
+  await dialog.locator('[data-view="switch-tab"]').waitFor({ state: 'visible' })
+  await dialog.getByRole('button', { name: 'Back to commands', exact: true }).click()
+
+  // Verify Pinned Commands section persists across reload and unpins cleanly
+  await input.fill('')
+  const topicRow = option(/^Group Tabs by Topic/)
+  await topicRow.waitFor({ state: 'visible' })
+  await topicRow.getByRole('button', { name: 'Pin command', exact: true }).click()
+  await dialog.getByText('Pinned', { exact: true }).waitFor({ state: 'visible' })
+  await page.reload()
+  await host.waitFor({ state: 'attached' })
+  await page.keyboard.press(shortcut)
+  await dialog.waitFor({ state: 'visible' })
+  await dialog.getByText('Pinned', { exact: true }).waitFor({ state: 'visible' })
+  await option(/^Group Tabs by Topic/).getByRole('button', { name: 'Unpin command', exact: true }).click()
+  assert.equal(await dialog.getByText('Pinned', { exact: true }).count(), 0, 'Unpinning the last command should hide Pinned section')
+
   await select('Smart Close Tabs')
   const smartClosePanel = dialog.locator('[data-view="smart-close"]')
   await smartClosePanel.getByRole('heading', { name: 'Smart Close Tabs', exact: true }).waitFor({ state: 'visible' })
@@ -701,6 +726,10 @@ async function verifyChineseLocale(origin: string, extensionPath: string, shortc
     assert.equal(await input.getAttribute('placeholder'), '搜索命令…')
     await option(/^管理扩展/).waitFor({ state: 'visible' })
     await option(/^你好世界/).waitFor({ state: 'visible' })
+
+    // Pinyin search: initials 'glkz' finds '管理扩展'
+    await input.fill('glkz')
+    await option(/^管理扩展/).waitFor({ state: 'visible' })
 
     // Bilingual search: English keyword finds Chinese command
     await input.fill('Manage Extensions')

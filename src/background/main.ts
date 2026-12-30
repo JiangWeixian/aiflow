@@ -15,9 +15,13 @@ import {
   runBackgroundGroupTabs,
 } from './group-tabs'
 import {
+  activateSwitchTab,
   cancelBackgroundSmartClose,
   closeSelectedSmartTabs,
+  listAllSwitchTabs,
   listTabActionsWindowSnapshot,
+  recordTabActivated,
+  recordTabRemoved,
   runBackgroundSmartClose,
   runDeterministicTabAction,
 } from './tab-actions'
@@ -96,6 +100,17 @@ async function backgroundSmartCloseFromMessage(message: Record<string, unknown>,
   return runBackgroundSmartClose(sender.tab?.windowId, sender.tab?.id, runId, message.instruction)
 }
 
+async function activateSwitchTabFromMessage(message: Record<string, unknown>, sender: Runtime.MessageSender) {
+  const { tabId, windowId } = message
+  if (typeof tabId !== 'number' || !Number.isInteger(tabId)) {
+    throw new TypeError('tab-actions-activate-tab requires an integer tabId')
+  }
+  if (typeof windowId !== 'number' || !Number.isInteger(windowId)) {
+    throw new TypeError('tab-actions-activate-tab requires an integer windowId')
+  }
+  return activateSwitchTab(tabId, windowId, sender.tab?.windowId)
+}
+
 browser.runtime.onMessage.addListener((message: unknown, sender: Runtime.MessageSender) => {
   if (!isRecord(message))
     return undefined
@@ -123,6 +138,10 @@ browser.runtime.onMessage.addListener((message: unknown, sender: Runtime.Message
       return runTabActionFromMessage(message, sender)
     case 'tab-actions-list-tabs':
       return listTabActionsWindowSnapshot(sender.tab?.windowId, sender.tab?.id)
+    case 'tab-actions-list-all-tabs':
+      return listAllSwitchTabs(sender.tab?.windowId, sender.tab?.id)
+    case 'tab-actions-activate-tab':
+      return activateSwitchTabFromMessage(message, sender)
     case 'tab-actions-close-selected':
       return closeSelectedTabsFromMessage(message, sender)
     case 'tab-actions-smart-close-background':
@@ -138,4 +157,12 @@ browser.runtime.onMessage.addListener((message: unknown, sender: Runtime.Message
 
 browser.windows?.onRemoved?.addListener((windowId: number) => {
   void handleWindowRemoved(windowId)
+})
+
+browser.tabs?.onActivated?.addListener((activeInfo) => {
+  void recordTabActivated(activeInfo.windowId, activeInfo.tabId)
+})
+
+browser.tabs?.onRemoved?.addListener((tabId: number) => {
+  void recordTabRemoved(tabId)
 })

@@ -181,6 +181,24 @@ describe('extension registry', () => {
     expect(tabActionsCommand.id).toBe('tab-actions')
     expect(tabActionsCommand.title).toBe('Tab Actions')
     expect(tabActionsCommand.commands.map(command => command.title)).toEqual([
+      'Switch Tab',
+      'Copy Current URL',
+      'Copy as Markdown Link',
+      'Copy All Tabs as Markdown',
+      'Switch to Last Active Tab',
+      'Toggle Pin Current Tab',
+      'Toggle Mute Current Tab',
+      'Mute Other Tabs',
+      'Duplicate Current Tab',
+      'Hard Reload Current Tab',
+      'Toggle Collapse All Tab Groups',
+      'Ungroup All Tabs',
+      'Go to Audible Tab',
+      'Open Current Page in Incognito',
+      'Move Tab to New Window',
+      'Toggle Fullscreen',
+      'Go to Site Root',
+      'Go Up One URL Level',
       'Smart Close Tabs (AI)',
       'Close Current Tab',
       'Close Other Tabs',
@@ -188,9 +206,11 @@ describe('extension registry', () => {
       'Close Duplicate Tabs',
       'Discard Inactive Tabs',
     ])
-    tabActionsCommand.commands[0].run()
-    tabActionsCommand.commands[4].run()
+    tabActionsCommand.commands.find(command => command.id === 'tab-actions:copy-url')?.run()
+    tabActionsCommand.commands.find(command => command.id === 'tab-actions:smart-close')?.run()
+    tabActionsCommand.commands.find(command => command.id === 'tab-actions:close-duplicates')?.run()
     expect(actions.openSmartClose).toHaveBeenCalledOnce()
+    expect(actions.runTabAction).toHaveBeenCalledWith('copy-url')
     expect(actions.runTabAction).toHaveBeenCalledWith('close-duplicates')
   })
 

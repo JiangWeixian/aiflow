@@ -19,12 +19,15 @@ import { useGroupTabs } from '../../features/extensions/group-tabs/use-group-tab
 import { useGroupTabsSettings } from '../../features/extensions/group-tabs/use-group-tabs-settings'
 import { TAB_ACTIONS_EXTENSION_ID } from '../../features/extensions/tab-actions'
 import { SmartCloseView } from '../../features/extensions/tab-actions/smart-close-view'
+import { SwitchTabView } from '../../features/extensions/tab-actions/switch-tab-view'
 import { useTabActions } from '../../features/extensions/tab-actions/use-tab-actions'
 import { TAB_RESOURCES_EXTENSION_ID } from '../../features/extensions/tab-resources'
 import { TabResourcesView } from '../../features/extensions/tab-resources/tab-resources-view'
 import { useTabResources } from '../../features/extensions/tab-resources/use-tab-resources'
 import { WINDOW_MANAGEMENT_EXTENSION_ID } from '../../features/extensions/window-management'
 import { useWindowManagement } from '../../features/extensions/window-management/use-window-management'
+import { usePinnedCommands } from '../../features/pinned-commands/use-pinned-commands'
+import { cmdkPinyinFilter } from '../../features/search/pinyin-search'
 import { t } from '../../i18n'
 import { useExtensionRegistry } from './use-extension-registry'
 
@@ -35,6 +38,7 @@ type PaletteView
     | { kind: 'resources' }
     | { kind: 'group-tabs-settings' }
     | { kind: 'smart-close' }
+    | { kind: 'switch-tab' }
 
 const commandRootClassName = 'relative flex max-h-[calc(100vh-var(--page-top)-1rem)] w-full max-w-[40rem] flex-col overflow-hidden rounded-xl border border-[var(--gray6)] bg-[#18181b] p-0 text-[1em] text-[var(--gray12)] shadow-[var(--cmdk-shadow)] outline-none [font-family:var(--font-sans)]'
 const commandGroupClassName = 'mt-1.5 first:mt-0 [&_[cmdk-group-heading]]:px-2.5 [&_[cmdk-group-heading]]:py-1 [&_[cmdk-group-heading]]:text-[0.6875rem] [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:tracking-wide [&_[cmdk-group-heading]]:text-[var(--gray9)]'
@@ -50,6 +54,7 @@ const commandMetaRowClassName = 'ml-auto flex max-w-full min-w-0 items-center ga
 const defaultBadgeClassName = 'shrink-0 rounded bg-[rgba(51,167,255,0.12)] px-1.5 py-0.5 text-[0.6875rem] font-medium leading-none text-[var(--blue9)]'
 const footerMetaClassName = 'max-w-full min-w-0 break-words text-[0.75rem] text-[var(--gray11)]'
 const shortcutKeyClassName = 'inline-flex min-h-[1.125rem] min-w-[1.125rem] shrink-0 items-center justify-center rounded border border-[var(--gray6)] bg-[var(--gray3)] px-1.5 text-[0.6875rem] font-medium leading-none text-[var(--gray11)]'
+const pinButtonClassName = 'inline-flex h-[1.375rem] w-[1.375rem] shrink-0 items-center justify-center rounded-[5px] text-[var(--gray9)] opacity-0 transition-[opacity,background-color,color,transform] duration-150 hover:bg-[rgba(255,255,255,0.08)] hover:text-[var(--gray12)] active:scale-[0.94] focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-[var(--blue9)] group-hover:opacity-100 group-data-[selected=true]:opacity-100 motion-reduce:transform-none motion-reduce:transition-none'
 
 function isGroupTabsPresetAction(command: CommandDefinition): boolean {
   return command.kind === 'action' && command.id.startsWith(`${GROUP_TABS_EXTENSION_ID}:`)
@@ -63,6 +68,7 @@ function isTabActionCommand(command: CommandDefinition): boolean {
   return command.kind === 'action'
     && command.id.startsWith(`${TAB_ACTIONS_EXTENSION_ID}:`)
     && command.id !== `${TAB_ACTIONS_EXTENSION_ID}:smart-close`
+    && command.id !== `${TAB_ACTIONS_EXTENSION_ID}:switch-tab`
 }
 
 function formatSourceLabel(source: ExtensionSource): string {
@@ -110,12 +116,14 @@ export function CommandPalette(): React.JSX.Element {
   })
   const [portalContainer, setPortalContainer] = useState<HTMLDivElement | null>(null)
   const commandInputRef = useRef<HTMLInputElement | null>(null)
+  const commandListRef = useRef<HTMLDivElement | null>(null)
   const lastExtensionMessageVersionRef = useRef(0)
   const statusSourceRef = useRef<'command' | 'extension' | null>(null)
   const setCommandStatus = useCallback((message: string) => {
     statusSourceRef.current = 'command'
     setStatus(message)
   }, [])
+  const { pinnedIds, togglePinCommand } = usePinnedCommands()
   const { groupingActive, runGroupTabs } = useGroupTabs(setCommandStatus)
   const { state: tabResourcesState, runTabResources, cancelTabResources } = useTabResources()
   const {
@@ -151,6 +159,11 @@ export function CommandPalette(): React.JSX.Element {
   const openSmartCloseView = useCallback(() => {
     setOpen(true)
     navigate({ kind: 'smart-close' })
+  }, [navigate])
+
+  const openSwitchTabView = useCallback(() => {
+    setOpen(true)
+    navigate({ kind: 'switch-tab' })
   }, [navigate])
 
   const {
@@ -196,6 +209,7 @@ export function CommandPalette(): React.JSX.Element {
     dockAllMiniWindows,
     runDeterministicAction,
     openSmartCloseView,
+    openSwitchTabView,
   )
 
   const setSearch = useCallback((nextSearch: string) => {
@@ -282,10 +296,11 @@ export function CommandPalette(): React.JSX.Element {
               search: '',
             }
       }
-      if (current.view.kind === 'smart-close') {
+      if (current.view.kind === 'smart-close' || current.view.kind === 'switch-tab') {
         if (snapshot.loadedCommands[TAB_ACTIONS_EXTENSION_ID]?.kind === 'group')
           return current
-        cancelSmartClose()
+        if (current.view.kind === 'smart-close')
+          cancelSmartClose()
         return {
           view: { kind: 'home' },
           search: '',
@@ -321,6 +336,9 @@ export function CommandPalette(): React.JSX.Element {
         return true
       case 'smart-close':
         backFromSmartClose()
+        return true
+      case 'switch-tab':
+        navigate({ kind: 'home' })
         return true
       default:
         return false
@@ -377,14 +395,69 @@ export function CommandPalette(): React.JSX.Element {
     run: () => navigate({ kind: 'home' }),
   }
 
+  const handleTogglePin = useCallback((commandId: string, commandTitle: string) => {
+    const pinned = togglePinCommand(commandId)
+    setCommandStatus(
+      pinned
+        ? t('pinnedCommandMessage', { title: commandTitle })
+        : t('unpinnedCommandMessage', { title: commandTitle }),
+    )
+  }, [setCommandStatus, togglePinCommand])
+
+  interface HomeCommandEntry {
+    id: string
+    command: ActionCommandDefinition
+    subtitle?: string
+    keywords?: readonly string[]
+    isNavigation: boolean
+  }
+
+  function renderPinIconButton(commandId: string, commandTitle: string, isPinned: boolean) {
+    const pinShortcutLabel = navigator.userAgent.includes('Mac')
+      ? '⇧⌘P'
+      : 'Alt+P'
+    const ariaLabel = isPinned
+      ? t('unpinCommandAriaLabel')
+      : t('pinCommandAriaLabel')
+    return (
+      <button
+        type="button"
+        tabIndex={-1}
+        aria-pressed={isPinned}
+        aria-label={ariaLabel}
+        title={`${ariaLabel} (${pinShortcutLabel})`}
+        className={`${pinButtonClassName} ${
+          isPinned
+            ? 'opacity-100 text-[var(--blue9)] hover:bg-[rgba(51,167,255,0.14)] hover:text-[var(--blue9)]'
+            : ''
+        }`}
+        onMouseDown={(event) => {
+          event.preventDefault()
+          event.stopPropagation()
+        }}
+        onClick={(event) => {
+          event.preventDefault()
+          event.stopPropagation()
+          handleTogglePin(commandId, commandTitle)
+        }}
+      >
+        <svg className="h-3 w-3" viewBox="0 0 24 24" fill={isPinned ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M12 17v5" />
+          <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z" />
+        </svg>
+      </button>
+    )
+  }
+
   function renderNavigationItem(
     command: ActionCommandDefinition,
-    options?: { subtitle?: string, metaLabel?: string },
+    options?: { subtitle?: string, metaLabel?: string, pinnable?: boolean },
   ) {
     const subtitle = options?.subtitle && options.subtitle !== command.title
       ? options.subtitle
       : undefined
     const metaLabel = options?.metaLabel ?? formatCategoryLabel(command.category)
+    const isPinned = Boolean(options?.pinnable) && pinnedIds.includes(command.id)
 
     return (
       <Command.Item
@@ -393,12 +466,15 @@ export function CommandPalette(): React.JSX.Element {
         value={command.title}
         keywords={bilingualKeywords(command.title, command.keywords)}
         disabled={Boolean(command.disabled)}
+        data-command-id={options?.pinnable ? command.id : undefined}
+        data-command-title={options?.pinnable ? command.title : undefined}
         onMouseDown={event => event.preventDefault()}
         onSelect={command.run}
       >
         <span className={commandTitleClassName}>{command.title}</span>
         {subtitle && <span className={commandSubtitleClassName}>{subtitle}</span>}
         <span className={commandMetaRowClassName} cmdk-raycast-meta="">
+          {options?.pinnable && renderPinIconButton(command.id, command.title, isPinned)}
           <span className={commandMetaClassName}>{metaLabel}</span>
         </span>
       </Command.Item>
@@ -415,6 +491,7 @@ export function CommandPalette(): React.JSX.Element {
       || (tabActionActive && isTabActionCommand(command))
 
     const isDefaultPreset = command.id === `group-tabs:${defaultPreset}`
+    const isPinned = pinnedIds.includes(command.id)
     const rawSubtitle = extensionMeta?.title
       ?? (command.source === 'built-in'
         ? t('extName')
@@ -438,6 +515,8 @@ export function CommandPalette(): React.JSX.Element {
         value={command.title}
         keywords={bilingualKeywords(command.title, mergedKeywords)}
         disabled={disabled}
+        data-command-id={command.id}
+        data-command-title={command.title}
         onMouseDown={event => event.preventDefault()}
         onSelect={() => {
           clearStatus()
@@ -448,6 +527,7 @@ export function CommandPalette(): React.JSX.Element {
         {subtitle && <span className={commandSubtitleClassName}>{subtitle}</span>}
         <span className={commandMetaRowClassName} cmdk-raycast-meta="">
           {isDefaultPreset && <span className={defaultBadgeClassName}>{t('badgeDefault')}</span>}
+          {renderPinIconButton(command.id, command.title, isPinned)}
           <span className={commandMetaClassName}>{categoryLabel}</span>
         </span>
       </Command.Item>
@@ -510,21 +590,30 @@ export function CommandPalette(): React.JSX.Element {
   const commandSections: CommandSection[] = []
 
   if (activeView.kind === 'home') {
-    const builtInItems = [
+    const homeEntries: HomeCommandEntry[] = [
       ...extensionCommands
         .filter((command): command is ActionCommandDefinition =>
           command.source === 'built-in' && command.kind === 'action',
         )
-        .map(command => renderActionCommandItem(command)),
-      renderNavigationItem(manageCommand, {
+        .map(command => ({
+          id: command.id,
+          command,
+          isNavigation: false,
+        })),
+      {
+        id: manageCommand.id,
+        command: manageCommand,
         subtitle: t('extName'),
-      }),
-      renderNavigationItem(aiSettingsCommand, {
+        isNavigation: true,
+      },
+      {
+        id: aiSettingsCommand.id,
+        command: aiSettingsCommand,
         subtitle: t('extName'),
-      }),
+        isNavigation: true,
+      },
     ]
 
-    const onDemandItems: React.JSX.Element[] = []
     for (const command of extensionCommands) {
       if (command.source !== 'on-demand')
         continue
@@ -538,27 +627,64 @@ export function CommandPalette(): React.JSX.Element {
           : command.commands
 
         for (const action of orderedCommands) {
-          onDemandItems.push(renderActionCommandItem(action, {
-            title: command.title,
+          homeEntries.push({
+            id: action.id,
+            command: action,
+            subtitle: command.title,
             keywords: command.keywords,
-          }))
+            isNavigation: false,
+          })
         }
       }
       else {
-        onDemandItems.push(renderActionCommandItem(command))
+        homeEntries.push({
+          id: command.id,
+          command,
+          isNavigation: false,
+        })
       }
     }
 
-    commandSections.push({
-      id: 'commands',
-      heading: search.trim().length > 0
-        ? t('groupResults')
-        : t('commandsLabel'),
-      items: [
-        ...builtInItems,
-        ...onDemandItems,
-      ],
-    })
+    const renderEntry = (entry: HomeCommandEntry) => entry.isNavigation
+      ? renderNavigationItem(entry.command, {
+          subtitle: entry.subtitle,
+          pinnable: true,
+        })
+      : renderActionCommandItem(
+          entry.command,
+          entry.subtitle
+            ? { title: entry.subtitle, keywords: entry.keywords }
+            : undefined,
+        )
+
+    if (search.trim().length > 0) {
+      commandSections.push({
+        id: 'results',
+        heading: t('groupResults'),
+        items: homeEntries.map(renderEntry),
+      })
+    }
+    else {
+      const entryById = new Map(homeEntries.map(entry => [entry.id, entry]))
+      const pinnedEntries = pinnedIds
+        .map(id => entryById.get(id))
+        .filter((entry): entry is HomeCommandEntry => entry !== undefined)
+      const pinnedSet = new Set(pinnedEntries.map(entry => entry.id))
+      const unpinnedEntries = homeEntries.filter(entry => !pinnedSet.has(entry.id))
+
+      if (pinnedEntries.length > 0) {
+        commandSections.push({
+          id: 'pinned',
+          heading: t('groupPinned'),
+          items: pinnedEntries.map(renderEntry),
+        })
+      }
+      commandSections.push({
+        id: 'commands',
+        heading: t('commandsLabel'),
+        items: unpinnedEntries.map(renderEntry),
+      })
+    }
   }
   else if (activeView.kind === 'manage') {
     commandSections.push({
@@ -671,65 +797,88 @@ export function CommandPalette(): React.JSX.Element {
                             />
                           </Command>
                         )
-                      : (
-                          <Command
-                            className={commandRootClassName}
-                            label={t('commandsLabel')}
-                            key={commandViewKey}
-                          >
-                            <Command.Input
-                              ref={commandInputRef}
-                              className={commandInputClassName}
-                              aria-label={t('searchCommandsAriaLabel')}
-                              placeholder={t('searchCommandsPlaceholder')}
-                              value={search}
-                              onValueChange={setSearch}
-                              onKeyDown={(event) => {
-                                if (
-                                  event.key === 'Backspace'
-                                  && search === ''
-                                  && activeView.kind === 'manage'
-                                ) {
-                                  event.preventDefault()
-                                  goBack()
-                                }
-                              }}
+                      : activeView.kind === 'switch-tab'
+                        ? (
+                            <SwitchTabView
+                              onSwitched={() => handleOpenChange(false)}
+                              onBack={() => navigate({ kind: 'home' })}
                             />
-                            <hr className="m-0 block h-px w-full shrink-0 border-0 bg-[var(--gray6)]" cmdk-raycast-loader="" />
-                            <Command.List className={commandListClassName} aria-label={t('commandsLabel')}>
-                              <div role="status" aria-label={t('commandStatusAriaLabel')}>
-                                <Command.Empty className="flex min-h-16 items-center justify-center px-2 py-3 text-[0.8125rem] text-[var(--gray11)]">{t('noCommandsFound')}</Command.Empty>
+                          )
+                        : (
+                            <Command
+                              className={commandRootClassName}
+                              label={t('commandsLabel')}
+                              filter={cmdkPinyinFilter}
+                              key={commandViewKey}
+                            >
+                              <Command.Input
+                                ref={commandInputRef}
+                                className={commandInputClassName}
+                                aria-label={t('searchCommandsAriaLabel')}
+                                placeholder={t('searchCommandsPlaceholder')}
+                                value={search}
+                                onValueChange={setSearch}
+                                onKeyDown={(event) => {
+                                  if (
+                                    event.key === 'Backspace'
+                                    && search === ''
+                                    && activeView.kind === 'manage'
+                                  ) {
+                                    event.preventDefault()
+                                    goBack()
+                                    return
+                                  }
+                                  const isMac = navigator.userAgent.includes('Mac')
+                                  const isPinShortcut = activeView.kind === 'home' && (
+                                    (event.altKey && !event.metaKey && !event.ctrlKey && !event.shiftKey && event.code === 'KeyP')
+                                    || (isMac && event.metaKey && event.shiftKey && !event.ctrlKey && !event.altKey && event.code === 'KeyP')
+                                  )
+                                  if (isPinShortcut) {
+                                    event.preventDefault()
+                                    const selectedItem = commandListRef.current?.querySelector<HTMLElement>('[cmdk-item][data-selected="true"]')
+                                    const commandId = selectedItem?.dataset.commandId
+                                    const commandTitle = selectedItem?.dataset.commandTitle
+                                    if (commandId && commandTitle) {
+                                      handleTogglePin(commandId, commandTitle)
+                                    }
+                                  }
+                                }}
+                              />
+                              <hr className="m-0 block h-px w-full shrink-0 border-0 bg-[var(--gray6)]" cmdk-raycast-loader="" />
+                              <Command.List ref={commandListRef} className={commandListClassName} aria-label={t('commandsLabel')}>
+                                <div role="status" aria-label={t('commandStatusAriaLabel')}>
+                                  <Command.Empty className="flex min-h-16 items-center justify-center px-2 py-3 text-[0.8125rem] text-[var(--gray11)]">{t('noCommandsFound')}</Command.Empty>
+                                </div>
+                                {commandSections.map(section => (
+                                  section.items.length > 0 && (
+                                    <Command.Group
+                                      key={section.id}
+                                      className={commandGroupClassName}
+                                      heading={section.heading}
+                                    >
+                                      {section.items}
+                                    </Command.Group>
+                                  )
+                                ))}
+                              </Command.List>
+                              <p className={resultClassName} role="status" aria-label={t('commandResultAriaLabel')}>
+                                {status}
+                              </p>
+                              <div className={footerClassName} cmdk-raycast-footer="">
+                                <span className={footerMetaClassName} cmdk-raycast-meta="">
+                                  {activeView.kind === 'manage'
+                                    ? t('manageFooterHint')
+                                    : t('commandsLabel')}
+                                </span>
+                                <div className="ml-auto flex max-w-full flex-wrap items-center gap-1" role="group" aria-label={t('keyboardShortcutsAriaLabel')}>
+                                  <kbd className={shortcutKeyClassName}>esc</kbd>
+                                  <kbd className={shortcutKeyClassName}>↑</kbd>
+                                  <kbd className={shortcutKeyClassName}>↓</kbd>
+                                  <kbd className={shortcutKeyClassName}>↵</kbd>
+                                </div>
                               </div>
-                              {commandSections.map(section => (
-                                section.items.length > 0 && (
-                                  <Command.Group
-                                    key={section.id}
-                                    className={commandGroupClassName}
-                                    heading={section.heading}
-                                  >
-                                    {section.items}
-                                  </Command.Group>
-                                )
-                              ))}
-                            </Command.List>
-                            <p className={resultClassName} role="status" aria-label={t('commandResultAriaLabel')}>
-                              {status}
-                            </p>
-                            <div className={footerClassName} cmdk-raycast-footer="">
-                              <span className={footerMetaClassName} cmdk-raycast-meta="">
-                                {activeView.kind === 'manage'
-                                  ? t('manageFooterHint')
-                                  : t('commandsLabel')}
-                              </span>
-                              <div className="ml-auto flex max-w-full flex-wrap items-center gap-1" role="group" aria-label={t('keyboardShortcutsAriaLabel')}>
-                                <kbd className={shortcutKeyClassName}>esc</kbd>
-                                <kbd className={shortcutKeyClassName}>↑</kbd>
-                                <kbd className={shortcutKeyClassName}>↓</kbd>
-                                <kbd className={shortcutKeyClassName}>↵</kbd>
-                              </div>
-                            </div>
-                          </Command>
-                        )}
+                            </Command>
+                          )}
             </>
           </Dialog.Content>
         </Dialog.Portal>
