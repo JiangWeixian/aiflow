@@ -65,6 +65,30 @@ export function parseSmartCloseModelOutput(
   return candidates
 }
 
+function compactText(text: string, maxLength: number): string {
+  const trimmed = text.trim()
+  return trimmed.length > maxLength
+    ? `${trimmed.slice(0, maxLength - 1)}…`
+    : trimmed
+}
+
+function compactUrl(rawUrl: string): string {
+  const trimmed = rawUrl.trim()
+  if (trimmed.length <= 140)
+    return trimmed
+  try {
+    const parsed = new URL(trimmed)
+    const base = `${parsed.origin}${parsed.pathname}`
+    if (!parsed.search)
+      return compactText(base, 140)
+    const query = compactText(parsed.search, 40)
+    return compactText(`${base}${query}`, 140)
+  }
+  catch {
+    return compactText(trimmed, 140)
+  }
+}
+
 export async function promptForSmartCloseCandidates(
   session: LanguageModelSession,
   eligibleTabs: readonly TabActionTabSnapshot[],
@@ -76,9 +100,23 @@ export async function promptForSmartCloseCandidates(
   if (eligibleTabs.length === 0)
     return []
 
-  const inputTabs = eligibleTabs.map(({ id, title, url }) => ({ id, title, url }))
+  const indexToTabId = new Map<number, number>()
+  const realTabIds = new Set<number>()
+  const inputTabs = eligibleTabs.map((tab, index) => {
+    const compactId = index + 1
+    indexToTabId.set(compactId, tab.id)
+    realTabIds.add(tab.id)
+    return {
+      id: compactId,
+      title: compactText(tab.title, 100),
+      url: compactUrl(tab.url),
+    }
+  })
   const activeContext = activeTab
-    ? `Active tab (kept open for reference): ${JSON.stringify({ title: activeTab.title, url: activeTab.url })}`
+    ? `Active tab (kept open for reference): ${JSON.stringify({
+      title: compactText(activeTab.title, 100),
+      url: compactUrl(activeTab.url),
+    })}`
     : 'Active tab: none'
 
   const prompt = [
@@ -115,6 +153,22 @@ export async function promptForSmartCloseCandidates(
   }
   catch (error) {
     throw new Error('Model did not return valid JSON', { cause: error })
+  }
+
+  if (isRecord(parsed) && Array.isArray(parsed.tabsToClose)) {
+    parsed = {
+      ...parsed,
+      tabsToClose: parsed.tabsToClose.map((entry: unknown) => {
+        if (!isRecord(entry) || typeof entry.tabId !== 'number' || !Number.isInteger(entry.tabId))
+          return entry
+        const mapped = indexToTabId.get(entry.tabId)
+        if (mapped !== undefined)
+          return { ...entry, tabId: mapped }
+        return realTabIds.has(entry.tabId)
+          ? entry
+          : entry
+      }),
+    }
   }
 
   return parseSmartCloseModelOutput(parsed, eligibleTabs, fallbackReason)

@@ -104,13 +104,56 @@ export function createGroupingSession(
   })
 }
 
+function compactTabTitle(title: string): string {
+  const trimmed = title.trim()
+  return trimmed.length > 100
+    ? `${trimmed.slice(0, 99)}…`
+    : trimmed
+}
+
+function compactTabUrl(rawUrl: string): string {
+  const trimmed = rawUrl.trim()
+  if (trimmed.length <= 140)
+    return trimmed
+  try {
+    const parsed = new URL(trimmed)
+    const base = `${parsed.origin}${parsed.pathname}`
+    if (!parsed.search) {
+      return base.length > 140
+        ? `${base.slice(0, 139)}…`
+        : base
+    }
+    const query = parsed.search.length > 40
+      ? `${parsed.search.slice(0, 39)}…`
+      : parsed.search
+    const combined = `${base}${query}`
+    return combined.length > 140
+      ? `${combined.slice(0, 139)}…`
+      : combined
+  }
+  catch {
+    return `${trimmed.slice(0, 139)}…`
+  }
+}
+
 export async function promptForGroupPlan(
   session: LanguageModelSession,
   tabs: readonly TabDescriptor[],
   signal: AbortSignal,
   preset: GroupingPreset = 'topics',
 ): Promise<TabGroupPlan> {
-  const inputTabs = tabs.map(({ id, title, url }) => ({ id, title, url }))
+  const indexToTabId = new Map<number, number>()
+  const realTabIds = new Set<number>()
+  const inputTabs = tabs.map((tab, index) => {
+    const compactId = index + 1
+    indexToTabId.set(compactId, tab.id)
+    realTabIds.add(tab.id)
+    return {
+      id: compactId,
+      title: compactTabTitle(tab.title),
+      url: compactTabUrl(tab.url),
+    }
+  })
   const promptLines = preset === 'kanban'
     ? [
         'Group these browser tabs into the Kanban states To Do, In Progress, or Done.',
@@ -149,6 +192,26 @@ export async function promptForGroupPlan(
   }
   catch (error) {
     throw new Error('Model did not return valid JSON', { cause: error })
+  }
+
+  if (typeof output === 'object' && output !== null && 'groups' in output && Array.isArray(output.groups)) {
+    output.groups = output.groups.map((group) => {
+      if (typeof group !== 'object' || group === null || !Array.isArray(group.tabIds))
+        return group
+      return {
+        ...group,
+        tabIds: group.tabIds.map((id: unknown) => {
+          if (typeof id !== 'number' || !Number.isInteger(id))
+            return id
+          const mapped = indexToTabId.get(id)
+          if (mapped !== undefined)
+            return mapped
+          return realTabIds.has(id)
+            ? id
+            : id
+        }),
+      }
+    })
   }
 
   if (preset === 'kanban' && typeof output === 'object' && output !== null && 'groups' in output && Array.isArray(output.groups)) {

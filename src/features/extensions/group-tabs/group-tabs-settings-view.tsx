@@ -1,6 +1,8 @@
 import type React from 'react'
 import type { GroupingPreset } from './types'
 
+import { useLayoutEffect, useRef } from 'react'
+
 import { t } from '../../../i18n'
 
 interface GroupTabsSettingsViewProps {
@@ -56,6 +58,13 @@ export function GroupTabsSettingsView({
   onPresetChange,
   onBack,
 }: GroupTabsSettingsViewProps): React.JSX.Element {
+  const fieldsetRef = useRef<HTMLFieldSetElement | null>(null)
+
+  useLayoutEffect(() => {
+    const selectedRadio = fieldsetRef.current?.querySelector<HTMLInputElement>('input[type="radio"]:checked')
+    selectedRadio?.focus({ preventScroll: true })
+  }, [])
+
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto text-[var(--gray12)]">
       <nav className="flex min-h-12 items-center gap-2.5 border-b border-[var(--gray6)] px-4 text-xs text-[var(--gray11)]" aria-label={t('breadcrumbAriaLabel')}>
@@ -76,7 +85,7 @@ export function GroupTabsSettingsView({
         <h1 className="text-xl font-semibold leading-tight tracking-[-0.015em]">{t('groupTabsSettingsHeading')}</h1>
         <p className="mb-5 mt-1.5 text-sm leading-normal text-[var(--gray11)]">{t('groupTabsSettingsDescription')}</p>
 
-        <fieldset className="min-w-0">
+        <fieldset ref={fieldsetRef} className="min-w-0">
           <legend className="mb-2.5 text-[13px] font-medium">{t('groupTabsSettingsDefaultPresetLegend')}</legend>
           <div className="grid gap-2">
             <PresetOption

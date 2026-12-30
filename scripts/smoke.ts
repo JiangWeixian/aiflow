@@ -71,9 +71,51 @@ async function readWindowSnapshot(worker: Worker): Promise<Array<{
 async function verifyExtensionLifecycle(page: Page, host: Locator, shortcut: string, worker: Worker) {
   const dialog = host.getByRole('dialog')
   const input = dialog.locator('input')
-  await input.fill('')
   const option = (name: RegExp) => dialog.getByRole('option', { name })
   const resultStatus = dialog.getByRole('status', { name: 'Command result' })
+
+  // Pure keyboard-only navigation across view transitions (no clicks / no input.fill)
+  await page.keyboard.press('ArrowDown')
+  assert.equal(
+    await option(/^Manage Extensions/).getAttribute('aria-selected'),
+    'true',
+    'ArrowDown on home should select Manage Extensions without clicking the input',
+  )
+  await page.keyboard.press('Enter')
+  await option(/^Back to commands/).waitFor({ state: 'visible' })
+  assert.equal(
+    await input.evaluate((el) => {
+      const root = el.getRootNode()
+      return root instanceof ShadowRoot && root.activeElement === el
+    }),
+    true,
+    'Entering Manage Extensions must keep keyboard focus on the search input',
+  )
+  await page.keyboard.press('ArrowDown')
+  assert.equal(
+    await option(/^Group Tabs Enable/).getAttribute('aria-selected'),
+    'true',
+    'ArrowDown immediately after entering Manage Extensions must select Group Tabs Enable',
+  )
+  await page.keyboard.press('Escape')
+  await option(/^Manage Extensions/).waitFor({ state: 'visible' })
+  assert.equal(await dialog.isVisible(), true, 'Escape in a sub-view should navigate back instead of closing')
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('Enter')
+  await option(/^Back to commands/).waitFor({ state: 'visible' })
+  await page.keyboard.press('Backspace')
+  await option(/^Manage Extensions/).waitFor({ state: 'visible' })
+  assert.equal(
+    await input.evaluate((el) => {
+      const root = el.getRootNode()
+      return root instanceof ShadowRoot && root.activeElement === el
+    }),
+    true,
+    'Backspace with empty search must navigate back and keep focus on the search input',
+  )
+  console.log('PASS keyboard navigation, layered Escape/Backspace, and input focus survive view transitions')
+
+  await input.fill('')
   const openManage = async () => {
     await input.fill('Manage Extensions')
     await input.press('Enter')
@@ -542,7 +584,7 @@ async function verifyExtensionLifecycle(page: Page, host: Locator, shortcut: str
   console.log('PASS Tab Actions closes duplicate tabs, renders styled Sonner toasts in Shadow DOM, and opens Smart Close')
 }
 
-async function verifyProductionHost(page: Page, host: Locator, shortcut: string) {
+async function verifyProductionHost(page: Page, host: Locator, shortcut: string, worker: Worker) {
   assert.equal(await page.locator('#pal').count(), 1, 'Expected one #pal host')
 
   const shadowState = await host.evaluate((element) => {
@@ -576,9 +618,32 @@ async function verifyProductionHost(page: Page, host: Locator, shortcut: string)
     0,
     'Open Shadow DOM queries must not pierce the closed production Shadow root',
   )
+
+  // Verify pure keyboard navigation works end-to-end inside the closed production Shadow DOM:
+  // Home -> ArrowDown (Manage Extensions) -> Enter -> ArrowDown (Group Tabs Enable) -> Enter.
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('Enter')
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('Enter')
+
+  const deadline = Date.now() + 5_000
+  let enabledIds: unknown = []
+  while (Date.now() < deadline) {
+    enabledIds = await readEnabledExtensionIds(worker)
+    if (Array.isArray(enabledIds) && enabledIds.includes('group-tabs'))
+      break
+    await page.waitForTimeout(50)
+  }
+  assert.deepEqual(
+    enabledIds,
+    ['group-tabs'],
+    'Pure keyboard navigation inside the closed production Shadow DOM must toggle Group Tabs',
+  )
+
+  await page.keyboard.press('Escape')
   await page.keyboard.press('Escape')
   assert.equal(await page.locator('#pal').count(), 1, 'Production toggle must leave one #pal host')
-  console.log('PASS the production #pal host uses a closed Shadow root')
+  console.log('PASS the production #pal host uses a closed Shadow root and supports keyboard navigation')
 }
 
 async function verifyChineseLocale(origin: string, extensionPath: string, shortcut: string) {
@@ -704,7 +769,8 @@ async function main() {
       : 'Control+j'
 
     if (isProduction) {
-      await verifyProductionHost(page, host, shortcut)
+      const worker = context.serviceWorkers()[0] ?? await context.waitForEvent('serviceworker')
+      await verifyProductionHost(page, host, shortcut, worker)
     }
     else {
       const worker = context.serviceWorkers()[0] ?? await context.waitForEvent('serviceworker')

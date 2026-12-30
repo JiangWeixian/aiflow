@@ -8,7 +8,10 @@ import {
   closeSelectedSmartTabs,
   runDeterministicTabAction,
 } from '../src/background/tab-actions'
-import { parseSmartCloseModelOutput } from '../src/features/extensions/tab-actions/smart-close-model'
+import {
+  parseSmartCloseModelOutput,
+  promptForSmartCloseCandidates,
+} from '../src/features/extensions/tab-actions/smart-close-model'
 import {
   partitionSmartCloseTabs,
   selectTabsForDeterministicAction,
@@ -243,5 +246,54 @@ describe('tab actions background execution', () => {
     const result = await closeSelectedSmartTabs(1, [1, 2, 3, 999], 2)
     expect(result).toEqual({ closedCount: 1 })
     expect(browser.tabs.remove).toHaveBeenCalledWith([3])
+  })
+
+  it('maps multi-digit Chrome tab IDs to compact 1-based indices in smart-close prompts and remaps them back', async () => {
+    const eligible: TabActionTabSnapshot[] = [
+      makeSnapshot({
+        id: 933404491,
+        index: 1,
+        title: 'Google Search',
+        url: 'https://www.google.com/search?q=test',
+      }),
+      makeSnapshot({
+        id: 933404496,
+        index: 2,
+        title: 'React Docs',
+        url: 'https://react.dev/reference',
+      }),
+    ]
+    const session = {
+      contextWindow: 4_000,
+      measureContextUsage: vi.fn(async () => 120),
+      prompt: vi.fn(async (input: string) => {
+        expect(input).not.toContain('933404491')
+        expect(input).toContain('"id":1')
+        expect(input).toContain('"id":2')
+        return JSON.stringify({
+          tabsToClose: [
+            { tabId: 1, reason: 'Search results page' },
+          ],
+        })
+      }),
+      destroy: vi.fn(),
+    }
+
+    const candidates = await promptForSmartCloseCandidates(
+      session,
+      eligible,
+      makeSnapshot({ id: 933404400, index: 0, active: true }),
+      'Close search pages',
+      new AbortController().signal,
+    )
+
+    expect(candidates).toEqual([
+      {
+        tabId: 933404491,
+        title: 'Google Search',
+        url: 'https://www.google.com/search?q=test',
+        reason: 'Search results page',
+      },
+    ])
   })
 })

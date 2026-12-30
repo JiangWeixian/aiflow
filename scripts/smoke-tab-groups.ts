@@ -529,18 +529,29 @@ async function main() {
       'the Topic preset to be disabled during the run',
     )
 
+    // Escape once returns to home; Escape again closes the palette while grouping stays running in background.
+    await commandPage.keyboard.press('Escape')
     await commandPage.keyboard.press('Escape')
     await cancellationUi.dialog.waitFor({ state: 'hidden' })
+    const toastCancelButton = host.locator('[data-sonner-toaster]').getByRole('button', { name: 'Cancel', exact: true })
+    await toastCancelButton.waitFor({ state: 'visible' })
+    assert.equal(
+      await worker.evaluate(() => (globalThis as unknown as SmokeWorkerGlobal).__palDestroyCount ?? 0),
+      destroyCountBeforeCancel,
+      'Closing the palette should keep the delayed background grouping running',
+    )
+
+    await toastCancelButton.click()
     await waitUntil(async () => {
       const destroyCount = await worker.evaluate(() =>
         (globalThis as unknown as SmokeWorkerGlobal).__palDestroyCount ?? 0,
       )
       return destroyCount === destroyCountBeforeCancel + 1
-    }, 'the aborted background session to be destroyed')
+    }, 'the cancelled background session to be destroyed')
     assert.deepEqual(
       await readNativeSnapshot(worker, origin),
       preCancelSnapshot,
-      'Closing during the delayed prompt must not apply native groups or unpin the docs tab',
+      'Cancelling from the toast during the delayed prompt must not apply native groups or unpin the docs tab',
     )
 
     await commandPage.keyboard.press(shortcut)
@@ -550,7 +561,7 @@ async function main() {
       'the cancelled result to reset to idle',
     )
     assert.equal(await cancellationUi.result.textContent(), '', 'An aborted run must not show success')
-    console.log('PASS close cancels a delayed background prompt before mutation and clears the result')
+    console.log('PASS closing keeps grouping running in background and toast Cancel aborts cleanly before mutation')
 
     await setFakePromptDelay(worker, 0)
     await restoreRealModel(worker)

@@ -1,7 +1,7 @@
 import type React from 'react'
 import type { TabResourcesState, TabResourceUsage } from './types'
 
-import { useMemo, useState } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 
 import { formatTime, t } from '../../../i18n'
 import { formatBytes, summarizeTabResources } from './types'
@@ -73,12 +73,21 @@ function TabResourceRow({ usage }: { usage: TabResourceUsage }) {
 
 export function TabResourcesView({ state, onRefresh, onBack }: TabResourcesViewProps): React.JSX.Element {
   const [filter, setFilter] = useState('')
+  const searchInputRef = useRef<HTMLInputElement | null>(null)
+  const hasAutoFocusedRef = useRef(false)
   const usages = useMemo(() => 'usages' in state
     ? state.usages
     : [], [state])
   const summary = summarizeTabResources(usages)
   const loading = state.status === 'loading'
   const refreshing = state.status === 'refreshing'
+
+  useLayoutEffect(() => {
+    if (!loading && !hasAutoFocusedRef.current) {
+      hasAutoFocusedRef.current = true
+      searchInputRef.current?.focus({ preventScroll: true })
+    }
+  }, [loading])
   const visibleUsages = useMemo(() => {
     const query = filter.trim().toLowerCase()
     if (!query)
@@ -129,6 +138,7 @@ export function TabResourcesView({ state, onRefresh, onBack }: TabResourcesViewP
           <path d="m20 20-4-4" />
         </svg>
         <input
+          ref={searchInputRef}
           className="h-12 min-w-0 flex-1 bg-transparent text-sm leading-6 text-[var(--gray12)] outline-none placeholder:text-[var(--gray9)] disabled:text-[var(--gray9)]"
           type="search"
           value={filter}

@@ -1,6 +1,8 @@
 import type React from 'react'
 import type { SmartCloseState } from './use-tab-actions'
 
+import { useLayoutEffect, useRef } from 'react'
+
 import { t } from '../../../i18n'
 
 interface SmartCloseViewProps {
@@ -30,8 +32,13 @@ export function SmartCloseView({
   const analyzing = state.status === 'analyzing'
   const closing = state.status === 'closing'
   const busy = analyzing || closing
+  const instructionInputRef = useRef<HTMLInputElement | null>(null)
   const selectedCount = state.selectedIds.length
   const allSelected = state.candidates.length > 0 && selectedCount === state.candidates.length
+
+  useLayoutEffect(() => {
+    instructionInputRef.current?.focus({ preventScroll: true })
+  }, [])
 
   const presets = [
     {
@@ -57,7 +64,16 @@ export function SmartCloseView({
       : t('tabActionsSmartCloseFooterIdle')
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto text-[var(--gray12)]" data-view="smart-close">
+    <div
+      className="flex min-h-0 flex-1 flex-col overflow-y-auto text-[var(--gray12)]"
+      data-view="smart-close"
+      onKeyDown={(event) => {
+        if ((event.metaKey || event.ctrlKey) && event.key === 'Enter' && !busy && selectedCount > 0) {
+          event.preventDefault()
+          onConfirmClose()
+        }
+      }}
+    >
       <div className="flex min-h-12 shrink-0 items-center gap-2.5 rounded-t-[11px] border-b border-[var(--gray6)] px-4 has-[input:focus-visible]:outline-2 has-[input:focus-visible]:-outline-offset-2 has-[input:focus-visible]:outline-[var(--blue9)]">
         <button
           className={backButtonClassName}
@@ -83,6 +99,7 @@ export function SmartCloseView({
             <path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z" />
           </svg>
           <input
+            ref={instructionInputRef}
             className="h-12 min-w-0 flex-1 bg-transparent text-sm leading-6 text-[var(--gray12)] outline-none placeholder:text-[var(--gray9)] disabled:text-[var(--gray9)]"
             type="text"
             value={state.instruction}

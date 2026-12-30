@@ -295,6 +295,59 @@ describe('runContentGrouping', () => {
     expect(session.destroy).toHaveBeenCalledOnce()
   })
 
+  it('maps real multi-digit Chrome tab IDs to compact 1-based indices in prompts and remaps them back', async () => {
+    const realisticTabs: TabDescriptor[] = [
+      {
+        id: 933404491,
+        title: 'GitHub PR #9',
+        url: 'https://github.com/JiangWeixian/aiflow/pull/9',
+        pinned: false,
+      },
+      {
+        id: 933404496,
+        title: 'Chrome Prompt API',
+        url: `https://developer.chrome.com/docs/ai/prompt-api?${'a=1&'.repeat(80)}`,
+        pinned: false,
+      },
+    ]
+    installMessages({ listedTabs: realisticTabs })
+    const { session } = installModel()
+    session.prompt.mockImplementation(async (promptText) => {
+      expect(promptText).not.toContain('933404491')
+      expect(promptText).not.toContain('933404496')
+      const tabLine = promptText.split('\n').find(line => line.startsWith('Tabs: '))
+      const sentTabs = JSON.parse((tabLine ?? '').slice('Tabs: '.length)) as Array<{ id: number, url: string }>
+      expect(sentTabs.map(tab => tab.id)).toEqual([1, 2])
+      expect(sentTabs[1].url.length).toBeLessThanOrEqual(140)
+      return JSON.stringify({
+        groups: [
+          {
+            name: 'Dev',
+            tabIds: [1, 2],
+          },
+        ],
+      })
+    })
+
+    await expect(runContentGrouping(new AbortController().signal, () => {}))
+      .resolves
+      .toEqual(applyResult)
+
+    expect(browser.runtime.sendMessage).toHaveBeenCalledWith({
+      type: 'apply-groups',
+      windowId: 7,
+      expectedTabIds: [933404491, 933404496],
+      plan: {
+        groups: [
+          {
+            name: 'Dev',
+            tabIds: [933404491, 933404496],
+          },
+        ],
+      },
+    })
+  })
+
   it('uses background grouping for a page-context failure only when the background is available', async () => {
     vi.stubGlobal('LanguageModel', undefined)
     const { states, onState } = recordStates()
