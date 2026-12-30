@@ -1,9 +1,11 @@
 export type ExtensionSource = 'built-in' | 'on-demand'
+export type CommandCategory = 'command' | 'view' | 'settings'
 
 interface BaseCommandDefinition {
   id: string
   title: string
   source: ExtensionSource
+  category?: CommandCategory
   keywords?: string[]
   disabled?: boolean
 }

@@ -17,6 +17,7 @@ export function createTabResourcesExtension(
       id: TAB_RESOURCES_EXTENSION_ID,
       title: t('tabResourcesTitle'),
       source: 'on-demand',
+      category: 'view',
       keywords: ['Tab Resources'],
       run: runTabResources,
     }),

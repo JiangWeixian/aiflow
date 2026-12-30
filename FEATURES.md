@@ -32,7 +32,7 @@ Provide one fast, keyboard-first overlay on HTTP and HTTPS pages for searching a
 
 | Action | Expected Behavior |
 | --- | --- |
-| Press toggle shortcut while closed | Opens the centered palette with search input focused and displays available commands in a flat list grouped under **Built-in** and **On-demand** (with extension attribution on the right). |
+| Press toggle shortcut while closed | Opens the centered palette with search input focused and displays available commands in a single flat Raycast-style list (**Commands** when idle, **Results** while searching), showing each command title with an inline muted extension subtitle and a right-aligned category label (`Command`, `View`, or `Settings`). |
 | Type in the search field | Filters visible commands live by title, extension name, and bilingual keywords; displays an empty message if nothing matches. |
 | Press `ArrowUp` / `ArrowDown` | Moves selection across enabled commands and scrolls the active item into view without losing keyboard focus. |
 | Press `Enter` or click a command | Executes an action command (clearing prior status first) or navigates into a real sub-view (clearing search while preserving focus). |
@@ -75,7 +75,7 @@ Allow users to enable optional extensions when needed and disable them to keep t
 
 | Action | Expected Behavior |
 | --- | --- |
-| Open **Manage Extensions** | Clears search, keeps keyboard focus in the search input, shows **Back to commands**, and lists on-demand extensions (**Group Tabs**, **Tab Resources**, **Window Management**, **Tab Actions**) with current `Enable` / `Disable` state. |
+| Open **Manage Extensions** | Clears search, keeps keyboard focus in the search input, shows **Back to commands**, and lists on-demand extensions (**Group Tabs**, **Tab Resources**, **Window Management**, **Tab Actions**) with their current status (`Enabled` / `Not enabled`). |
 | Select an extension to enable | Loads the extension, persists its ID to local extension storage, updates its status to `Enabled` (`已启用`), shows `<Title> enabled`, and surfaces its commands directly on the home list across this tab and all already-open tabs. |
 | Select an extension to disable | Removes its ID from storage, updates its status to `Not enabled` (`未启用`), shows `<Title> disabled`, and removes its commands from the home list across tabs. If a peer tab is currently inside that extension's sub-view, that peer tab returns to the home view and clears search. |
 | Select **Back to commands** or press `Escape` | Returns to the home view and clears search. |
@@ -148,7 +148,7 @@ Classify all open tabs in the current browser window into native Chrome tab grou
 
 ### Entry Points
 
-- Enable **Group Tabs** in **Manage Extensions**; **Topic**, **Kanban**, and **Preset Settings** appear directly on the home command list (with the default preset ordered first and marked `Default`).
+- Enable **Group Tabs** in **Manage Extensions**; **Group Tabs by Topic**, **Group Tabs by Kanban**, and **Group Tabs Preset Settings** appear directly on the home command list (with the default preset ordered first and marked `Default`).
 
 ### User Actions
 
@@ -191,7 +191,7 @@ Let users configure which Group Tabs preset is ordered first and marked default 
 
 ### Entry Points
 
-- Enable **Group Tabs** and select **Preset Settings** (`预设设置`) directly from the home command list.
+- Enable **Group Tabs** and select **Group Tabs Preset Settings** (`分组预设设置`) directly from the home command list.
 
 ### User Actions
 

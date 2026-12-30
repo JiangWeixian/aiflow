@@ -40,6 +40,7 @@ export function createWindowManagementExtension(
           id: `${WINDOW_MANAGEMENT_EXTENSION_ID}:pop-out`,
           title: t('windowPopOutTitle'),
           source: 'on-demand',
+          category: 'command',
           keywords: [
             'Pop Out Current Tab',
             'mini window',
@@ -53,6 +54,7 @@ export function createWindowManagementExtension(
           id: `${WINDOW_MANAGEMENT_EXTENSION_ID}:dock-back`,
           title: t('windowDockBackTitle'),
           source: 'on-demand',
+          category: 'command',
           keywords: [
             'Dock Back to Main Window',
             'dock back',
@@ -66,6 +68,7 @@ export function createWindowManagementExtension(
           id: `${WINDOW_MANAGEMENT_EXTENSION_ID}:dock-all`,
           title: t('windowDockAllTitle'),
           source: 'on-demand',
+          category: 'command',
           keywords: [
             'Dock All Mini Windows',
             'dock all',

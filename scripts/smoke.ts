@@ -93,9 +93,9 @@ async function verifyExtensionLifecycle(page: Page, host: Locator, shortcut: str
   )
   await page.keyboard.press('ArrowDown')
   assert.equal(
-    await option(/^Group Tabs Enable/).getAttribute('aria-selected'),
+    await option(/^Group Tabs Not enabled/).getAttribute('aria-selected'),
     'true',
-    'ArrowDown immediately after entering Manage Extensions must select Group Tabs Enable',
+    'ArrowDown immediately after entering Manage Extensions must select Group Tabs',
   )
   await page.keyboard.press('Escape')
   await option(/^Manage Extensions/).waitFor({ state: 'visible' })
@@ -133,13 +133,13 @@ async function verifyExtensionLifecycle(page: Page, host: Locator, shortcut: str
     await input.press('Enter')
   }
   const verifyPresets = async () => {
-    await option(/^Topic/).waitFor({ state: 'visible' })
-    await option(/^Kanban/).waitFor({ state: 'visible' })
-    await option(/^Preset Settings/).waitFor({ state: 'visible' })
+    await option(/^Group Tabs by Topic/).waitFor({ state: 'visible' })
+    await option(/^Group Tabs by Kanban/).waitFor({ state: 'visible' })
+    await option(/^Group Tabs Preset Settings/).waitFor({ state: 'visible' })
     assert.equal(await option(/^Kanban Preset/).count(), 0, 'Kanban Preset should not be a standalone command')
   }
 
-  assert.equal(await option(/^Topic/).count(), 0, 'Group Tabs commands should start absent from the home view')
+  assert.equal(await option(/^Group Tabs by Topic/).count(), 0, 'Group Tabs commands should start absent from the home view')
   assert.equal(await option(/^Tab Resources/).count(), 0, 'Tab Resources should start absent from the home view')
   assert.equal(await dialog.getByText('On-demand', { exact: true }).count(), 0, 'Empty groups should not render headings')
   const titleBox = await dialog.getByRole('heading', { name: 'pal', exact: true }).boundingBox()
@@ -156,21 +156,21 @@ async function verifyExtensionLifecycle(page: Page, host: Locator, shortcut: str
   await peerPage.locator('#pal').waitFor({ state: 'attached' })
   await peerPage.keyboard.press(shortcut)
   await peerDialog.waitFor({ state: 'visible' })
-  assert.equal(await peerOption(/^Topic/).count(), 0, 'The peer tab should start with Group Tabs disabled')
+  assert.equal(await peerOption(/^Group Tabs by Topic/).count(), 0, 'The peer tab should start with Group Tabs disabled')
   await page.bringToFront()
 
   await openManage()
-  await option(/^Group Tabs Enable/).waitFor({ state: 'visible' })
+  await option(/^Group Tabs Not enabled/).waitFor({ state: 'visible' })
   assert.equal(await option(/^Kanban/).count(), 0, 'Kanban should not be a separate extension')
   await select('Group Tabs')
-  await option(/^Group Tabs Disable/).waitFor({ state: 'visible' })
+  await option(/^Group Tabs Enabled/).waitFor({ state: 'visible' })
   assert.deepEqual(await readEnabledExtensionIds(worker), ['group-tabs'])
-  await peerOption(/^Topic/).waitFor({ state: 'visible' })
+  await peerOption(/^Group Tabs by Topic/).waitFor({ state: 'visible' })
   console.log('PASS Manage Extensions enables Group Tabs and synchronizes the already-open peer tab')
 
   await peerPage.bringToFront()
   await peerInput.fill('Topic')
-  await peerOption(/^Topic/).waitFor({ state: 'visible' })
+  await peerOption(/^Group Tabs by Topic/).waitFor({ state: 'visible' })
   await page.bringToFront()
 
   await backToCommands()
@@ -244,9 +244,9 @@ async function verifyExtensionLifecycle(page: Page, host: Locator, shortcut: str
     )
     if (width === 320 && height === 800) {
       await input.fill('Group Tabs')
-      assert.equal(await option(/^Topic/).getAttribute('aria-selected'), 'true', 'Topic should be selected first when filtering Group Tabs')
+      assert.equal(await option(/^Group Tabs by Topic/).getAttribute('aria-selected'), 'true', 'Topic should be selected first when filtering Group Tabs')
       await input.press('ArrowDown')
-      const kanban = option(/^Kanban/)
+      const kanban = option(/^Group Tabs by Kanban/)
       assert.equal(await kanban.getAttribute('aria-selected'), 'true', 'ArrowDown should select Kanban')
       const itemBox = await kanban.boundingBox()
       const listBox = await dialog.locator('[cmdk-list]').boundingBox()
@@ -262,7 +262,7 @@ async function verifyExtensionLifecycle(page: Page, host: Locator, shortcut: str
   console.log('PASS the populated preset dialog fits four viewport sizes with 200% text')
 
   await openManage()
-  await option(/^Group Tabs Disable/).waitFor({ state: 'visible' })
+  await option(/^Group Tabs Enabled/).waitFor({ state: 'visible' })
   assert.equal(await option(/^Kanban/).count(), 0, 'Kanban should not have a separate manage entry')
   console.log('PASS the manage view shows one enabled Group Tabs extension')
 
@@ -276,21 +276,21 @@ async function verifyExtensionLifecycle(page: Page, host: Locator, shortcut: str
 
   await openManage()
   await select('Group Tabs')
-  await option(/^Group Tabs Enable/).waitFor({ state: 'visible' })
+  await option(/^Group Tabs Not enabled/).waitFor({ state: 'visible' })
   assert.deepEqual(await readEnabledExtensionIds(worker), [])
-  await peerOption(/^Topic/).waitFor({ state: 'detached' })
+  await peerOption(/^Group Tabs by Topic/).waitFor({ state: 'detached' })
   await backToCommands()
-  assert.equal(await option(/^Topic/).count(), 0, 'Disabled Group Tabs commands should leave the home view')
+  assert.equal(await option(/^Group Tabs by Topic/).count(), 0, 'Disabled Group Tabs commands should leave the home view')
   console.log('PASS disabling removes the extension, clears storage, and synchronizes the peer tab')
 
   await openManage()
   await select('Group Tabs')
-  await option(/^Group Tabs Disable/).waitFor({ state: 'visible' })
+  await option(/^Group Tabs Enabled/).waitFor({ state: 'visible' })
   assert.deepEqual(await readEnabledExtensionIds(worker), ['group-tabs'])
   await backToCommands()
   await verifyPresets()
   await peerInput.fill('')
-  await peerOption(/^Topic/).waitFor({ state: 'visible' })
+  await peerOption(/^Group Tabs by Topic/).waitFor({ state: 'visible' })
   await peerOption(/^Manage Extensions/).waitFor({ state: 'visible' })
   assert.equal(peerErrors.length, 0, `Unexpected peer page errors: ${peerErrors.map(error => error.message).join('; ')}`)
   await peerPage.close()
@@ -326,7 +326,7 @@ async function verifyExtensionLifecycle(page: Page, host: Locator, shortcut: str
   assert.ok(settingsChrome.footerBorderTopWidth > 0, 'The settings footer should render its top border')
   await dialog.getByRole('button', { name: 'Back to commands', exact: true }).click()
   await input.fill('Group Tabs')
-  const kanbanOption = option(/^Kanban/)
+  const kanbanOption = option(/^Group Tabs by Kanban/)
   await kanbanOption.waitFor({ state: 'visible' })
   assert.match(await kanbanOption.textContent() ?? '', /Default/)
   assert.equal(await kanbanOption.getAttribute('aria-selected'), 'true', 'Kanban should sort first and be selected by default')
@@ -341,7 +341,7 @@ async function verifyExtensionLifecycle(page: Page, host: Locator, shortcut: str
   await page.keyboard.press(shortcut)
   await dialog.waitFor({ state: 'visible' })
   await input.fill('Group Tabs')
-  const topicOption = option(/^Topic/)
+  const topicOption = option(/^Group Tabs by Topic/)
   await topicOption.waitFor({ state: 'visible' })
   assert.match(await topicOption.textContent() ?? '', /Default/)
   assert.equal(await topicOption.getAttribute('aria-selected'), 'true', 'Topic should be restored and sorted first after reload')
@@ -349,9 +349,9 @@ async function verifyExtensionLifecycle(page: Page, host: Locator, shortcut: str
   console.log('PASS Group Tabs settings persist, prioritize, reset, and restore the default preset')
 
   await openManage()
-  await option(/^Tab Resources Enable/).waitFor({ state: 'visible' })
+  await option(/^Tab Resources Not enabled/).waitFor({ state: 'visible' })
   await select('Tab Resources')
-  await option(/^Tab Resources Disable/).waitFor({ state: 'visible' })
+  await option(/^Tab Resources Enabled/).waitFor({ state: 'visible' })
   assert.deepEqual(await readEnabledExtensionIds(worker), ['group-tabs', 'tab-resources'])
   await backToCommands()
   await select('Tab Resources')
@@ -475,9 +475,9 @@ async function verifyExtensionLifecycle(page: Page, host: Locator, shortcut: str
   console.log('PASS Tab Resources renders real process metrics, filtering, refresh, and back navigation')
 
   await openManage()
-  await option(/^Window Management Enable/).waitFor({ state: 'visible' })
+  await option(/^Window Management Not enabled/).waitFor({ state: 'visible' })
   await select('Window Management')
-  await option(/^Window Management Disable/).waitFor({ state: 'visible' })
+  await option(/^Window Management Enabled/).waitFor({ state: 'visible' })
   assert.deepEqual(
     await readEnabledExtensionIds(worker),
     ['group-tabs', 'tab-resources', 'window-management'],
@@ -515,9 +515,9 @@ async function verifyExtensionLifecycle(page: Page, host: Locator, shortcut: str
   console.log('PASS Window Management pops out the live tab into a side popup window and docks it back')
 
   await openManage()
-  await option(/^Tab Actions Enable/).waitFor({ state: 'visible' })
+  await option(/^Tab Actions Not enabled/).waitFor({ state: 'visible' })
   await select('Tab Actions')
-  await option(/^Tab Actions Disable/).waitFor({ state: 'visible' })
+  await option(/^Tab Actions Enabled/).waitFor({ state: 'visible' })
   assert.deepEqual(
     await readEnabledExtensionIds(worker),
     [
@@ -706,24 +706,24 @@ async function verifyChineseLocale(origin: string, extensionPath: string, shortc
     await input.fill('Manage Extensions')
     await option(/^管理扩展/).waitFor({ state: 'visible' })
     await input.press('Enter')
-    await option(/^标签页分组 启用/).waitFor({ state: 'visible' })
+    await option(/^标签页分组 未启用/).waitFor({ state: 'visible' })
 
     // Enable Group Tabs and Tab Resources using English & Chinese queries
     await input.fill('Group Tabs')
     await input.press('Enter')
-    await option(/^标签页分组 禁用/).waitFor({ state: 'visible' })
+    await option(/^标签页分组 已启用/).waitFor({ state: 'visible' })
     await input.fill('标签页资源')
     await input.press('Enter')
-    await option(/^标签页资源 禁用/).waitFor({ state: 'visible' })
+    await option(/^标签页资源 已启用/).waitFor({ state: 'visible' })
 
     await input.fill('返回命令列表')
     await input.press('Enter')
-    await option(/^主题/).waitFor({ state: 'visible' })
-    await option(/^看板/).waitFor({ state: 'visible' })
+    await option(/^按主题分组标签页/).waitFor({ state: 'visible' })
+    await option(/^按看板分组标签页/).waitFor({ state: 'visible' })
 
     // Verify Group Tabs Settings in zh-CN directly from root list
     await input.fill('标签页分组')
-    assert.equal(await option(/^主题/).getAttribute('aria-selected'), 'true', 'Chinese Topic preset should be selected first')
+    assert.equal(await option(/^按主题分组标签页/).getAttribute('aria-selected'), 'true', 'Chinese Topic preset should be selected first')
     await input.fill('Preset Settings')
     await input.press('Enter')
     await dialog.getByRole('heading', { name: '选择默认分类预设', exact: true }).waitFor({ state: 'visible' })

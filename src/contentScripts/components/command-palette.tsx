@@ -1,6 +1,7 @@
 import type React from 'react'
 import type {
   ActionCommandDefinition,
+  CommandCategory,
   CommandDefinition,
   ExtensionDefinition,
   ExtensionSource,
@@ -36,17 +37,19 @@ type PaletteView
     | { kind: 'smart-close' }
 
 const commandRootClassName = 'relative flex max-h-[calc(100vh-var(--page-top)-1rem)] w-full max-w-[40rem] flex-col overflow-hidden rounded-xl border border-[var(--gray6)] bg-[#18181b] p-0 text-[1em] text-[var(--gray12)] shadow-[var(--cmdk-shadow)] outline-none [font-family:var(--font-sans)]'
-const commandGroupClassName = 'mt-2 first:mt-0 [&_[cmdk-group-heading]]:px-2.5 [&_[cmdk-group-heading]]:py-1 [&_[cmdk-group-heading]]:text-[11px] [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:tracking-wide [&_[cmdk-group-heading]]:text-[var(--gray9)]'
-const commandItemClassName = 'group mt-0.5 flex min-h-10 flex-wrap items-center gap-x-2 gap-y-1 rounded-lg px-2.5 py-2 text-sm leading-snug text-[var(--gray12)] cursor-pointer outline-none first:mt-1 data-[selected=true]:bg-[var(--gray4)] data-[disabled=true]:cursor-not-allowed data-[disabled=true]:text-[var(--gray8)]'
-const commandInputClassName = 'h-12 w-full shrink-0 rounded-t-[11px] border-0 bg-transparent px-5 text-[15px] text-[var(--gray12)] placeholder:text-[var(--gray9)] focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-[var(--blue9)]'
-const commandListClassName = 'max-h-[min(20.625rem,45vh)] min-h-0 flex-1 overflow-y-auto overscroll-contain px-2.5 pt-1.5 pb-2.5 outline-none [scroll-padding-block-end:2.5rem]'
-const resultClassName = 'max-h-[30vh] w-full flex-none overflow-y-auto whitespace-pre-wrap break-words border-t border-[var(--gray6)] bg-[var(--gray2)] px-5 py-2.5 text-sm leading-normal text-[var(--gray12)] empty:border-0 empty:p-0'
-const footerClassName = 'flex min-h-10 w-full shrink-0 flex-wrap items-center gap-2 border-t border-[var(--gray6)] bg-[var(--gray2)] px-5 py-2.5 text-[var(--gray12)]'
-const commandMetaClassName = 'max-w-full min-w-0 break-words text-xs text-[var(--gray9)] group-data-[selected=true]:text-[var(--gray11)]'
+const commandGroupClassName = 'mt-1.5 first:mt-0 [&_[cmdk-group-heading]]:px-2.5 [&_[cmdk-group-heading]]:py-1 [&_[cmdk-group-heading]]:text-[0.6875rem] [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:tracking-wide [&_[cmdk-group-heading]]:text-[var(--gray9)]'
+const commandItemClassName = 'group mt-0.5 flex min-h-9 flex-wrap items-center gap-x-2 gap-y-0.5 rounded-[7px] px-2.5 py-1.5 text-[0.8125rem] leading-[1.35] text-[var(--gray12)] cursor-pointer outline-none first:mt-0.5 data-[selected=true]:bg-[var(--gray4)] data-[disabled=true]:cursor-not-allowed data-[disabled=true]:text-[var(--gray8)]'
+const commandInputClassName = 'h-11 w-full shrink-0 rounded-t-[11px] border-0 bg-transparent px-4 text-[0.875rem] text-[var(--gray12)] placeholder:text-[var(--gray9)] focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-[var(--blue9)]'
+const commandListClassName = 'max-h-[min(21rem,46vh)] min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pt-1.5 pb-2 outline-none [scroll-padding-block-end:2.25rem]'
+const resultClassName = 'max-h-[30vh] w-full flex-none overflow-y-auto whitespace-pre-wrap break-words border-t border-[var(--gray6)] bg-[var(--gray2)] px-4 py-2 text-[0.8125rem] leading-normal text-[var(--gray12)] empty:border-0 empty:p-0'
+const footerClassName = 'flex min-h-9 w-full shrink-0 flex-wrap items-center gap-2 border-t border-[var(--gray6)] bg-[var(--gray2)] px-4 py-2 text-[var(--gray12)]'
+const commandTitleClassName = 'max-w-full min-w-0 break-words font-normal'
+const commandSubtitleClassName = 'max-w-full min-w-0 break-words text-[0.75rem] text-[var(--gray9)] group-data-[selected=true]:text-[var(--gray11)]'
+const commandMetaClassName = 'max-w-full min-w-0 break-words text-[0.75rem] text-[var(--gray9)] group-data-[selected=true]:text-[var(--gray11)]'
 const commandMetaRowClassName = 'ml-auto flex max-w-full min-w-0 items-center gap-1.5'
-const defaultBadgeClassName = 'shrink-0 rounded bg-[rgba(51,167,255,0.12)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--blue9)]'
-const footerMetaClassName = 'max-w-full min-w-0 break-words text-xs text-[var(--gray11)]'
-const shortcutKeyClassName = 'inline-flex min-h-5 min-w-5 shrink-0 items-center justify-center rounded border border-[var(--gray6)] bg-[var(--gray3)] px-1.5 text-[11px] font-medium leading-none text-[var(--gray11)]'
+const defaultBadgeClassName = 'shrink-0 rounded bg-[rgba(51,167,255,0.12)] px-1.5 py-0.5 text-[0.6875rem] font-medium leading-none text-[var(--blue9)]'
+const footerMetaClassName = 'max-w-full min-w-0 break-words text-[0.75rem] text-[var(--gray11)]'
+const shortcutKeyClassName = 'inline-flex min-h-[1.125rem] min-w-[1.125rem] shrink-0 items-center justify-center rounded border border-[var(--gray6)] bg-[var(--gray3)] px-1.5 text-[0.6875rem] font-medium leading-none text-[var(--gray11)]'
 
 function isGroupTabsPresetAction(command: CommandDefinition): boolean {
   return command.kind === 'action' && command.id.startsWith(`${GROUP_TABS_EXTENSION_ID}:`)
@@ -66,6 +69,17 @@ function formatSourceLabel(source: ExtensionSource): string {
   return source === 'built-in'
     ? t('sourceBuiltIn')
     : t('sourceOnDemand')
+}
+
+function formatCategoryLabel(category: CommandCategory | undefined): string {
+  switch (category) {
+    case 'view':
+      return t('categoryView')
+    case 'settings':
+      return t('categorySettings')
+    default:
+      return t('categoryCommand')
+  }
 }
 
 function bilingualKeywords(title: string, aliases?: readonly string[]): string[] | undefined {
@@ -325,6 +339,7 @@ export function CommandPalette(): React.JSX.Element {
     id: 'manage-extensions',
     title: t('manageExtensionsTitle'),
     source: 'built-in',
+    category: 'view',
     keywords: ['Manage Extensions'],
     run: () => navigate({ kind: 'manage' }),
   }
@@ -334,6 +349,7 @@ export function CommandPalette(): React.JSX.Element {
     id: 'ai-settings',
     title: t('aiSettingsTitle'),
     source: 'built-in',
+    category: 'settings',
     keywords: [
       'AI Settings',
       'BYOK',
@@ -358,7 +374,15 @@ export function CommandPalette(): React.JSX.Element {
     run: () => navigate({ kind: 'home' }),
   }
 
-  function renderNavigationItem(command: ActionCommandDefinition) {
+  function renderNavigationItem(
+    command: ActionCommandDefinition,
+    options?: { subtitle?: string, metaLabel?: string },
+  ) {
+    const subtitle = options?.subtitle && options.subtitle !== command.title
+      ? options.subtitle
+      : undefined
+    const metaLabel = options?.metaLabel ?? formatCategoryLabel(command.category)
+
     return (
       <Command.Item
         key={command.id}
@@ -369,9 +393,10 @@ export function CommandPalette(): React.JSX.Element {
         onMouseDown={event => event.preventDefault()}
         onSelect={command.run}
       >
-        <span>{command.title}</span>
+        <span className={commandTitleClassName}>{command.title}</span>
+        {subtitle && <span className={commandSubtitleClassName}>{subtitle}</span>}
         <span className={commandMetaRowClassName} cmdk-raycast-meta="">
-          <span className={commandMetaClassName}>{formatSourceLabel(command.source)}</span>
+          <span className={commandMetaClassName}>{metaLabel}</span>
         </span>
       </Command.Item>
     )
@@ -387,9 +412,14 @@ export function CommandPalette(): React.JSX.Element {
       || (tabActionActive && isTabActionCommand(command))
 
     const isDefaultPreset = command.id === `group-tabs:${defaultPreset}`
-    const metaLabel = extensionMeta
-      ? extensionMeta.title
-      : formatSourceLabel(command.source)
+    const rawSubtitle = extensionMeta?.title
+      ?? (command.source === 'built-in'
+        ? t('extName')
+        : undefined)
+    const subtitle = rawSubtitle && rawSubtitle !== command.title
+      ? rawSubtitle
+      : undefined
+    const categoryLabel = formatCategoryLabel(command.category)
     const mergedKeywords = extensionMeta
       ? [
           ...(command.keywords ?? []),
@@ -411,10 +441,11 @@ export function CommandPalette(): React.JSX.Element {
           command.run()
         }}
       >
-        <span>{command.title}</span>
+        <span className={commandTitleClassName}>{command.title}</span>
+        {subtitle && <span className={commandSubtitleClassName}>{subtitle}</span>}
         <span className={commandMetaRowClassName} cmdk-raycast-meta="">
           {isDefaultPreset && <span className={defaultBadgeClassName}>{t('badgeDefault')}</span>}
-          <span className={commandMetaClassName}>{metaLabel}</span>
+          <span className={commandMetaClassName}>{categoryLabel}</span>
         </span>
       </Command.Item>
     )
@@ -423,14 +454,7 @@ export function CommandPalette(): React.JSX.Element {
   function renderManageExtension(extension: ExtensionDefinition) {
     const enabled = enabledIds.includes(extension.id)
     const loading = loadingIds.includes(extension.id)
-    const actionLabel = loading
-      ? enabled
-        ? t('statusDisabling')
-        : t('statusEnabling')
-      : enabled
-        ? t('actionDisable')
-        : t('actionEnable')
-    const meta = loading
+    const statusLabel = loading
       ? enabled
         ? t('statusDisabling')
         : t('statusEnabling')
@@ -451,15 +475,24 @@ export function CommandPalette(): React.JSX.Element {
           '禁用',
         ])}
         disabled={loading}
+        data-enabled={enabled ? 'true' : 'false'}
         onMouseDown={event => event.preventDefault()}
         onSelect={() => {
           clearStatus()
           void toggleExtension(extension.id)
         }}
       >
-        <span>{t('manageExtensionItemLabel', { title: extension.title, action: actionLabel })}</span>
+        <span className={commandTitleClassName}>{extension.title}</span>
         <span className={commandMetaRowClassName} cmdk-raycast-meta="">
-          <span className={commandMetaClassName}>{meta}</span>
+          <span
+            className={`${commandMetaClassName} ${
+              !loading && enabled
+                ? 'text-[var(--gray11)]'
+                : ''
+            }`}
+          >
+            {statusLabel}
+          </span>
         </span>
       </Command.Item>
     )
@@ -474,22 +507,21 @@ export function CommandPalette(): React.JSX.Element {
   const commandSections: CommandSection[] = []
 
   if (activeView.kind === 'home') {
-    const builtInActions = extensionCommands
-      .filter((command): command is ActionCommandDefinition =>
-        command.source === 'built-in' && command.kind === 'action',
-      )
-      .map(command => renderActionCommandItem(command))
+    const builtInItems = [
+      ...extensionCommands
+        .filter((command): command is ActionCommandDefinition =>
+          command.source === 'built-in' && command.kind === 'action',
+        )
+        .map(command => renderActionCommandItem(command)),
+      renderNavigationItem(manageCommand, {
+        subtitle: t('extName'),
+      }),
+      renderNavigationItem(aiSettingsCommand, {
+        subtitle: t('extName'),
+      }),
+    ]
 
-    commandSections.push({
-      id: 'built-in',
-      heading: t('groupBuiltIn'),
-      items: [
-        ...builtInActions,
-        renderNavigationItem(manageCommand),
-        renderNavigationItem(aiSettingsCommand),
-      ],
-    })
-
+    const onDemandItems: React.JSX.Element[] = []
     for (const command of extensionCommands) {
       if (command.source !== 'on-demand')
         continue
@@ -502,32 +534,37 @@ export function CommandPalette(): React.JSX.Element {
             )
           : command.commands
 
-        commandSections.push({
-          id: command.id,
-          heading: command.title,
-          items: orderedCommands.map(action => renderActionCommandItem(action, {
+        for (const action of orderedCommands) {
+          onDemandItems.push(renderActionCommandItem(action, {
             title: command.title,
             keywords: command.keywords,
-          })),
-        })
+          }))
+        }
       }
       else {
-        commandSections.push({
-          id: command.id,
-          heading: command.title,
-          items: [
-            renderActionCommandItem(command),
-          ],
-        })
+        onDemandItems.push(renderActionCommandItem(command))
       }
     }
+
+    commandSections.push({
+      id: 'commands',
+      heading: search.trim().length > 0
+        ? t('groupResults')
+        : t('commandsLabel'),
+      items: [
+        ...builtInItems,
+        ...onDemandItems,
+      ],
+    })
   }
   else if (activeView.kind === 'manage') {
     commandSections.push({
       id: 'built-in',
       heading: t('groupBuiltIn'),
       items: [
-        renderNavigationItem(backCommand),
+        renderNavigationItem(backCommand, {
+          metaLabel: formatSourceLabel(backCommand.source),
+        }),
       ],
     })
     if (onDemandExtensions.length > 0) {
@@ -658,7 +695,7 @@ export function CommandPalette(): React.JSX.Element {
                             <hr className="m-0 block h-px w-full shrink-0 border-0 bg-[var(--gray6)]" cmdk-raycast-loader="" />
                             <Command.List className={commandListClassName} aria-label={t('commandsLabel')}>
                               <div role="status" aria-label={t('commandStatusAriaLabel')}>
-                                <Command.Empty className="flex min-h-16 items-center justify-center px-2 py-3 text-sm text-[var(--gray11)]">{t('noCommandsFound')}</Command.Empty>
+                                <Command.Empty className="flex min-h-16 items-center justify-center px-2 py-3 text-[0.8125rem] text-[var(--gray11)]">{t('noCommandsFound')}</Command.Empty>
                               </div>
                               {commandSections.map(section => (
                                 section.items.length > 0 && (
@@ -676,7 +713,11 @@ export function CommandPalette(): React.JSX.Element {
                               {status}
                             </p>
                             <div className={footerClassName} cmdk-raycast-footer="">
-                              <span className={footerMetaClassName} cmdk-raycast-meta="">{t('commandsLabel')}</span>
+                              <span className={footerMetaClassName} cmdk-raycast-meta="">
+                                {activeView.kind === 'manage'
+                                  ? t('manageFooterHint')
+                                  : t('commandsLabel')}
+                              </span>
                               <div className="ml-auto flex max-w-full flex-wrap items-center gap-1" role="group" aria-label={t('keyboardShortcutsAriaLabel')}>
                                 <kbd className={shortcutKeyClassName}>esc</kbd>
                                 <kbd className={shortcutKeyClassName}>↑</kbd>

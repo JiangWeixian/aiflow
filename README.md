@@ -51,7 +51,7 @@ Built-in commands load automatically. **Group Tabs**, **Tab Resources**, **Windo
 
 1. Select **Manage Extensions**, then enable **Group Tabs**, **Tab Resources**, **Window Management**, or **Tab Actions**.
 2. Press `Escape` or select **Back to commands** to return to the home list.
-3. Run **Topic** (inferred topic groups), **Kanban** (`To Do`, `In Progress`, `Done`), or **Preset Settings** from **Group Tabs**. Grouping keeps running in the background with a cancellable Sonner progress toast if you close the palette.
+3. Run **Group Tabs by Topic** (inferred topic groups), **Group Tabs by Kanban** (`To Do`, `In Progress`, `Done`), or **Group Tabs Preset Settings** from **Group Tabs**. Grouping keeps running in the background with a cancellable Sonner progress toast if you close the palette.
 4. Open **Tab Resources** to inspect live tab states (`active`, `pinned`, `audible`, `discarded`, `frozen`, `lastAccessed`) plus optional process metrics when available, filter by title/URL/PID, and refresh on demand.
 5. Run **Pop Out Current Tab**, **Dock Back to Main Window**, or **Dock All Mini Windows** from **Window Management** to manage unlimited side mini windows without reloading tabs.
 6. Run deterministic **Tab Actions** (close current/other/right/duplicate tabs, discard inactive tabs) or open **Smart Close Tabs (AI)** for dry-run preview and background Sonner toast notifications.

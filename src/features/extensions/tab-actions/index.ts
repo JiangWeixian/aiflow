@@ -42,6 +42,7 @@ export function createTabActionsExtension(
           id: `${TAB_ACTIONS_EXTENSION_ID}:smart-close`,
           title: t('tabActionsSmartCloseTitle'),
           source: 'on-demand',
+          category: 'view',
           keywords: [
             'Smart Close Tabs',
             'ai close',
@@ -55,6 +56,7 @@ export function createTabActionsExtension(
           id: `${TAB_ACTIONS_EXTENSION_ID}:close-current`,
           title: t('tabActionsCloseCurrentTitle'),
           source: 'on-demand',
+          category: 'command',
           keywords: [
             'Close Current Tab',
             'close tab',
@@ -66,6 +68,7 @@ export function createTabActionsExtension(
           id: `${TAB_ACTIONS_EXTENSION_ID}:close-others`,
           title: t('tabActionsCloseOthersTitle'),
           source: 'on-demand',
+          category: 'command',
           keywords: [
             'Close Other Tabs',
             'close other',
@@ -77,6 +80,7 @@ export function createTabActionsExtension(
           id: `${TAB_ACTIONS_EXTENSION_ID}:close-right`,
           title: t('tabActionsCloseRightTitle'),
           source: 'on-demand',
+          category: 'command',
           keywords: [
             'Close Tabs to Right',
             'close right',
@@ -88,6 +92,7 @@ export function createTabActionsExtension(
           id: `${TAB_ACTIONS_EXTENSION_ID}:close-duplicates`,
           title: t('tabActionsCloseDuplicatesTitle'),
           source: 'on-demand',
+          category: 'command',
           keywords: [
             'Close Duplicate Tabs',
             'duplicates',
@@ -99,6 +104,7 @@ export function createTabActionsExtension(
           id: `${TAB_ACTIONS_EXTENSION_ID}:discard-inactive`,
           title: t('tabActionsDiscardInactiveTitle'),
           source: 'on-demand',
+          category: 'command',
           keywords: [
             'Discard Inactive Tabs',
             'sleep tabs',

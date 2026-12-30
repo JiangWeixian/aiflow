@@ -238,20 +238,20 @@ async function enableGroupTabsExtension(page: Page, host: Locator, shortcut: str
   await input.fill('Manage Extensions')
   await input.press('Enter')
   await input.fill('')
-  await option(/^Group Tabs Enable/).waitFor({ state: 'visible' })
+  await option(/^Group Tabs Not enabled/).waitFor({ state: 'visible' })
   assert.equal(await option(/^Kanban/).count(), 0, 'Kanban should not be a separate extension')
   await input.fill('Group Tabs')
   await input.press('Enter')
-  await option(/^Group Tabs Disable/).waitFor({ state: 'visible' })
+  await option(/^Group Tabs Enabled/).waitFor({ state: 'visible' })
   await input.fill('Back to commands')
   await input.press('Enter')
   await input.fill('')
-  await option(/^Topic/).waitFor({ state: 'visible' })
-  await option(/^Kanban/).waitFor({ state: 'visible' })
+  await option(/^Group Tabs by Topic/).waitFor({ state: 'visible' })
+  await option(/^Group Tabs by Kanban/).waitFor({ state: 'visible' })
   console.log('PASS tab-grouping smoke enables the Group Tabs extension through Manage Extensions')
 }
 
-async function openAndRunGroupTabs(page: Page, host: Locator, shortcut: string, presetName = 'Topic') {
+async function openAndRunGroupTabs(page: Page, host: Locator, shortcut: string, presetName = 'Group Tabs by Topic') {
   const dialog = host.getByRole('dialog')
   if (!await dialog.isVisible()) {
     await page.keyboard.press(shortcut)
@@ -281,7 +281,7 @@ async function verifySuccessfulRun(
   shortcut: string,
   unpinnedCount: number,
   groupCount = 2,
-  presetName = 'Topic',
+  presetName = 'Group Tabs by Topic',
 ) {
   const ui = await openAndRunGroupTabs(page, host, shortcut, presetName)
   const pinnedLabel = unpinnedCount === 1
@@ -325,10 +325,10 @@ async function verifyDisableDuringRun(page: Page, host: Locator, shortcut: strin
 
   await input.fill('Manage Extensions')
   await input.press('Enter')
-  await option(/^Group Tabs Disable/).waitFor({ state: 'visible' })
+  await option(/^Group Tabs Enabled/).waitFor({ state: 'visible' })
   await input.fill('Group Tabs')
   await input.press('Enter')
-  await option(/^Group Tabs Enable/).waitFor({ state: 'visible' })
+  await option(/^Group Tabs Not enabled/).waitFor({ state: 'visible' })
   await ui.result.getByText('Group Tabs disabled', { exact: true }).waitFor({ state: 'visible' })
   const message = 'Grouped 3 tabs into 2 groups. Unpinned 0 pinned tabs.'
   await ui.result.getByText(message, { exact: true }).waitFor({ state: 'visible' })
@@ -347,7 +347,7 @@ async function verifyDisableDuringRun(page: Page, host: Locator, shortcut: strin
       'pal-enabled-extensions': ['group-tabs'],
     })
   })
-  await option(/^Group Tabs Disable/).waitFor({ state: 'visible' })
+  await option(/^Group Tabs Enabled/).waitFor({ state: 'visible' })
   assert.equal(await ui.result.textContent(), message, 'External re-enable must not clear the grouping result')
   await setFakePromptDelay(worker, 0)
   console.log('PASS external reconciliation preserves the eventual grouping result and unrelated commands')
@@ -495,7 +495,7 @@ async function main() {
     assert.deepEqual(secondNativeSnapshot, firstNativeSnapshot, 'Repeated application should be idempotent')
     console.log('PASS repeated application reuses native groups without changing titles or membership')
 
-    await verifySuccessfulRun(commandPage, host, shortcut, 0, 3, 'Kanban')
+    await verifySuccessfulRun(commandPage, host, shortcut, 0, 3, 'Group Tabs by Kanban')
     const kanbanSnapshot = await readNativeSnapshot(worker, origin)
     verifyKanbanGrouping(kanbanSnapshot)
     console.log('PASS Kanban creates To Do, In Progress, and Done groups with the expected tabs')

@@ -15,6 +15,7 @@ export function createHelloWorldExtension(onHello: () => void): ExtensionDefinit
       id: HELLO_WORLD_EXTENSION_ID,
       title: t('helloWorldTitle'),
       source: 'built-in',
+      category: 'command',
       keywords: ['Hello World'],
       run: onHello,
     }),
