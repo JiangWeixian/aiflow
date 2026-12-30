@@ -127,7 +127,7 @@ describe('extension registry', () => {
     expect(groupTabsCommand.id).toBe('group-tabs')
     expect(groupTabsCommand.title).toBe('Group Tabs')
     expect(groupTabsCommand.source).toBe('on-demand')
-    expect(groupTabsCommand.commands.map(command => command.title)).toEqual(['Topic', 'Kanban', 'Settings'])
+    expect(groupTabsCommand.commands.map(command => command.title)).toEqual(['Topic', 'Kanban', 'Preset Settings'])
 
     const [topicCommand, kanbanCommand, settingsCommand] = groupTabsCommand.commands
     topicCommand.run()

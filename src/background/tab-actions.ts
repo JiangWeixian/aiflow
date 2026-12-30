@@ -10,6 +10,7 @@ import type {
 
 import browser from 'webextension-polyfill'
 
+import { readAiProviderSettings } from '../features/ai-provider/store'
 import {
   createGroupingSession,
   getLanguageModel,
@@ -19,6 +20,7 @@ import {
   partitionSmartCloseTabs,
   selectTabsForDeterministicAction,
 } from '../features/extensions/tab-actions/types'
+import { smartCloseWithProvider } from './ai-provider'
 
 let activeSmartCloseRun: { id: string, controller: AbortController } | null = null
 
@@ -141,6 +143,42 @@ export async function runBackgroundSmartClose(
   activeSmartCloseRun = { id: runId, controller }
 
   try {
+    const providerSettings = await readAiProviderSettings()
+    signal.throwIfAborted()
+
+    if (providerSettings.provider !== 'chrome-local') {
+      const snapshot = await listTabActionsWindowSnapshot(senderWindowId, senderTabId)
+      signal.throwIfAborted()
+      const { eligibleTabs, protectedCount } = partitionSmartCloseTabs(
+        snapshot.tabs,
+        snapshot.activeTabId,
+      )
+      if (eligibleTabs.length === 0) {
+        return {
+          windowId: snapshot.windowId,
+          candidates: [],
+          protectedCount,
+          totalCount: snapshot.tabs.length,
+        }
+      }
+
+      const activeTab = snapshot.tabs.find(tab => tab.id === snapshot.activeTabId || tab.active) ?? null
+      const candidates = await smartCloseWithProvider(
+        providerSettings,
+        eligibleTabs,
+        activeTab,
+        instruction,
+        signal,
+      )
+      signal.throwIfAborted()
+      return {
+        windowId: snapshot.windowId,
+        candidates,
+        protectedCount,
+        totalCount: snapshot.tabs.length,
+      }
+    }
+
     const model = getLanguageModel()
     const availability = await model.availability()
     signal.throwIfAborted()

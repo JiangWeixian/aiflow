@@ -10,6 +10,8 @@ import * as Dialog from '@radix-ui/react-dialog'
 import { Command } from 'cmdk'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Toaster } from 'sonner'
+import { AiSettingsView } from '../../features/ai-provider/ai-settings-view'
+import { useAiProviderSettings } from '../../features/ai-provider/use-ai-provider'
 import { GROUP_TABS_EXTENSION_ID } from '../../features/extensions/group-tabs'
 import { GroupTabsSettingsView } from '../../features/extensions/group-tabs/group-tabs-settings-view'
 import { useGroupTabs } from '../../features/extensions/group-tabs/use-group-tabs'
@@ -28,6 +30,7 @@ import { useExtensionRegistry } from './use-extension-registry'
 type PaletteView
   = | { kind: 'home' }
     | { kind: 'manage' }
+    | { kind: 'ai-settings' }
     | { kind: 'resources' }
     | { kind: 'group-tabs-settings' }
     | { kind: 'smart-close' }
@@ -112,6 +115,18 @@ export function CommandPalette(): React.JSX.Element {
     message: groupTabsSettingsMessage,
     setDefaultPreset,
   } = useGroupTabsSettings()
+  const {
+    settings: aiSettings,
+    settingsVersion: aiSettingsVersion,
+    saving: aiSaving,
+    testing: aiTesting,
+    testResult: aiTestResult,
+    saveMessage: aiSaveMessage,
+    clearFeedback: clearAiFeedback,
+    saveSettings: saveAiSettings,
+    resetSettings: resetAiSettings,
+    testConnection: testAiConnection,
+  } = useAiProviderSettings()
   const onHello = useCallback(() => setCommandStatus(t('helloWorldMessage')), [setCommandStatus])
   const { view, search } = navigation
 
@@ -280,6 +295,8 @@ export function CommandPalette(): React.JSX.Element {
   const goBack = useCallback((): boolean => {
     switch (activeView.kind) {
       case 'manage':
+      case 'ai-settings':
+        clearAiFeedback()
         navigate({ kind: 'home' })
         return true
       case 'resources':
@@ -299,6 +316,7 @@ export function CommandPalette(): React.JSX.Element {
     backFromGroupSettings,
     backFromResources,
     backFromSmartClose,
+    clearAiFeedback,
     navigate,
   ])
 
@@ -309,6 +327,26 @@ export function CommandPalette(): React.JSX.Element {
     source: 'built-in',
     keywords: ['Manage Extensions'],
     run: () => navigate({ kind: 'manage' }),
+  }
+
+  const aiSettingsCommand: ActionCommandDefinition = {
+    kind: 'action',
+    id: 'ai-settings',
+    title: t('aiSettingsTitle'),
+    source: 'built-in',
+    keywords: [
+      'AI Settings',
+      'BYOK',
+      'Jev',
+      'OpenRouter',
+      'OpenAI',
+      'Model',
+      '模型',
+    ],
+    run: () => {
+      clearAiFeedback()
+      navigate({ kind: 'ai-settings' })
+    },
   }
 
   const backCommand: ActionCommandDefinition = {
@@ -448,6 +486,7 @@ export function CommandPalette(): React.JSX.Element {
       items: [
         ...builtInActions,
         renderNavigationItem(manageCommand),
+        renderNavigationItem(aiSettingsCommand),
       ],
     })
 
@@ -535,97 +574,118 @@ export function CommandPalette(): React.JSX.Element {
           >
             <Dialog.Title className="sr-only">{t('extName')}</Dialog.Title>
             <>
-              {activeView.kind === 'resources'
+              {activeView.kind === 'ai-settings'
                 ? (
-                    <Command className={commandRootClassName} label={t('tabResourcesTitle')}>
-                      <TabResourcesView
-                        state={tabResourcesState}
-                        onRefresh={runTabResources}
-                        onBack={backFromResources}
+                    <Command className={commandRootClassName} label={t('aiSettingsTitle')}>
+                      <AiSettingsView
+                        key={aiSettingsVersion}
+                        settings={aiSettings}
+                        saving={aiSaving}
+                        testing={aiTesting}
+                        testResult={aiTestResult}
+                        saveMessage={aiSaveMessage}
+                        onSave={saveAiSettings}
+                        onReset={resetAiSettings}
+                        onTest={testAiConnection}
+                        onClearFeedback={clearAiFeedback}
+                        onBack={() => {
+                          clearAiFeedback()
+                          navigate({ kind: 'home' })
+                        }}
                       />
                     </Command>
                   )
-                : activeView.kind === 'group-tabs-settings'
+                : activeView.kind === 'resources'
                   ? (
-                      <Command className={commandRootClassName} label={t('groupTabsSettingsTitle')}>
-                        <GroupTabsSettingsView
-                          preset={defaultPreset}
-                          message={groupTabsSettingsMessage}
-                          onPresetChange={setDefaultPreset}
-                          onBack={backFromGroupSettings}
+                      <Command className={commandRootClassName} label={t('tabResourcesTitle')}>
+                        <TabResourcesView
+                          state={tabResourcesState}
+                          onRefresh={runTabResources}
+                          onBack={backFromResources}
                         />
                       </Command>
                     )
-                  : activeView.kind === 'smart-close'
+                  : activeView.kind === 'group-tabs-settings'
                     ? (
-                        <Command className={commandRootClassName} label={t('tabActionsSmartCloseTitle')}>
-                          <SmartCloseView
-                            state={smartCloseState}
-                            onInstructionChange={setSmartCloseInstruction}
-                            onAnalyze={startSmartClose}
-                            onCancel={cancelSmartClose}
-                            onToggleTab={toggleSmartCloseTab}
-                            onToggleAll={toggleSelectAllSmartClose}
-                            onConfirmClose={confirmSmartClose}
-                            onBack={backFromSmartClose}
+                        <Command className={commandRootClassName} label={t('groupTabsSettingsTitle')}>
+                          <GroupTabsSettingsView
+                            preset={defaultPreset}
+                            message={groupTabsSettingsMessage}
+                            onPresetChange={setDefaultPreset}
+                            onBack={backFromGroupSettings}
                           />
                         </Command>
                       )
-                    : (
-                        <Command
-                          className={commandRootClassName}
-                          label={t('commandsLabel')}
-                          key={commandViewKey}
-                        >
-                          <Command.Input
-                            ref={commandInputRef}
-                            className={commandInputClassName}
-                            aria-label={t('searchCommandsAriaLabel')}
-                            placeholder={t('searchCommandsPlaceholder')}
-                            value={search}
-                            onValueChange={setSearch}
-                            onKeyDown={(event) => {
-                              if (
-                                event.key === 'Backspace'
-                                && search === ''
-                                && activeView.kind === 'manage'
-                              ) {
-                                event.preventDefault()
-                                goBack()
-                              }
-                            }}
-                          />
-                          <hr className="m-0 block h-px w-full shrink-0 border-0 bg-[var(--gray6)]" cmdk-raycast-loader="" />
-                          <Command.List className={commandListClassName} aria-label={t('commandsLabel')}>
-                            <div role="status" aria-label={t('commandStatusAriaLabel')}>
-                              <Command.Empty className="flex min-h-16 items-center justify-center px-2 py-3 text-sm text-[var(--gray11)]">{t('noCommandsFound')}</Command.Empty>
+                    : activeView.kind === 'smart-close'
+                      ? (
+                          <Command className={commandRootClassName} label={t('tabActionsSmartCloseTitle')}>
+                            <SmartCloseView
+                              state={smartCloseState}
+                              onInstructionChange={setSmartCloseInstruction}
+                              onAnalyze={startSmartClose}
+                              onCancel={cancelSmartClose}
+                              onToggleTab={toggleSmartCloseTab}
+                              onToggleAll={toggleSelectAllSmartClose}
+                              onConfirmClose={confirmSmartClose}
+                              onBack={backFromSmartClose}
+                            />
+                          </Command>
+                        )
+                      : (
+                          <Command
+                            className={commandRootClassName}
+                            label={t('commandsLabel')}
+                            key={commandViewKey}
+                          >
+                            <Command.Input
+                              ref={commandInputRef}
+                              className={commandInputClassName}
+                              aria-label={t('searchCommandsAriaLabel')}
+                              placeholder={t('searchCommandsPlaceholder')}
+                              value={search}
+                              onValueChange={setSearch}
+                              onKeyDown={(event) => {
+                                if (
+                                  event.key === 'Backspace'
+                                  && search === ''
+                                  && activeView.kind === 'manage'
+                                ) {
+                                  event.preventDefault()
+                                  goBack()
+                                }
+                              }}
+                            />
+                            <hr className="m-0 block h-px w-full shrink-0 border-0 bg-[var(--gray6)]" cmdk-raycast-loader="" />
+                            <Command.List className={commandListClassName} aria-label={t('commandsLabel')}>
+                              <div role="status" aria-label={t('commandStatusAriaLabel')}>
+                                <Command.Empty className="flex min-h-16 items-center justify-center px-2 py-3 text-sm text-[var(--gray11)]">{t('noCommandsFound')}</Command.Empty>
+                              </div>
+                              {commandSections.map(section => (
+                                section.items.length > 0 && (
+                                  <Command.Group
+                                    key={section.id}
+                                    className={commandGroupClassName}
+                                    heading={section.heading}
+                                  >
+                                    {section.items}
+                                  </Command.Group>
+                                )
+                              ))}
+                            </Command.List>
+                            <p className={resultClassName} role="status" aria-label={t('commandResultAriaLabel')}>
+                              {status}
+                            </p>
+                            <div className={footerClassName} cmdk-raycast-footer="">
+                              <span className={footerMetaClassName} cmdk-raycast-meta="">{t('commandsLabel')}</span>
+                              <div className="ml-auto flex max-w-full flex-wrap items-center gap-1" role="group" aria-label={t('keyboardShortcutsAriaLabel')}>
+                                <kbd className={shortcutKeyClassName}>esc</kbd>
+                                <kbd className={shortcutKeyClassName}>↑</kbd>
+                                <kbd className={shortcutKeyClassName}>↓</kbd>
+                                <kbd className={shortcutKeyClassName}>↵</kbd>
+                              </div>
                             </div>
-                            {commandSections.map(section => (
-                              section.items.length > 0 && (
-                                <Command.Group
-                                  key={section.id}
-                                  className={commandGroupClassName}
-                                  heading={section.heading}
-                                >
-                                  {section.items}
-                                </Command.Group>
-                              )
-                            ))}
-                          </Command.List>
-                          <p className={resultClassName} role="status" aria-label={t('commandResultAriaLabel')}>
-                            {status}
-                          </p>
-                          <div className={footerClassName} cmdk-raycast-footer="">
-                            <span className={footerMetaClassName} cmdk-raycast-meta="">{t('commandsLabel')}</span>
-                            <div className="ml-auto flex max-w-full flex-wrap items-center gap-1" role="group" aria-label={t('keyboardShortcutsAriaLabel')}>
-                              <kbd className={shortcutKeyClassName}>esc</kbd>
-                              <kbd className={shortcutKeyClassName}>↑</kbd>
-                              <kbd className={shortcutKeyClassName}>↓</kbd>
-                              <kbd className={shortcutKeyClassName}>↵</kbd>
-                            </div>
-                          </div>
-                        </Command>
-                      )}
+                          </Command>
+                        )}
             </>
           </Dialog.Content>
         </Dialog.Portal>

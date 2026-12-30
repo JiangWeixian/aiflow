@@ -4,27 +4,28 @@ This document defines the product intent, users, scope boundaries, core flows, i
 
 ## Product Intent
 
-pal gives Chrome users a single keyboard-first command palette on any web page to run lightweight, local browser workflows without switching to separate extension popups, options pages, or external cloud services.
+pal gives Chrome users a single keyboard-first command palette on any web page to run lightweight browser workflows without switching to separate extension popups, options pages, or a pal-hosted cloud service.
 
-The intended outcome is fast, predictable command execution that respects browser privacy, keeps visual noise low, and leaves the host page untouched outside the overlay.
+The intended outcome is fast, predictable command execution that defaults to on-device execution, supports optional bring-your-own-key (BYOK) AI providers when users want higher accuracy or broader browser compatibility, keeps visual noise low, and leaves the host page untouched outside the overlay.
 
 ## Users and Jobs
 
-- **Primary user (assumption backed by repo evidence):** Chrome desktop power users and developers who manage many open tabs and prefer keyboard command launchers (Raycast-style workflows) over toolbar clicks. Evidence: keyboard-only launch (`Command+J` / `Control+J`), `cmdk` command list, tab grouping, and renderer process diagnostics.
+- **Primary user (assumption backed by repo evidence):** Chrome desktop power users and developers who manage many open tabs and prefer keyboard command launchers (Raycast-style workflows) over toolbar clicks. Evidence: keyboard-only launch (`Command+J` / `Control+J`), flat `cmdk` command list, tab grouping, tab state diagnostics, and side mini windows.
 - **Core jobs supported today:**
   - Trigger browser utilities from any HTTP/HTTPS tab with one shortcut.
   - Keep the home command list uncluttered by enabling only needed on-demand extensions.
-  - Organize cluttered browser windows into native Chrome tab groups using on-device AI.
-  - Identify heavy tabs and shared renderer processes without leaving the current page.
+  - Organize cluttered browser windows into native Chrome tab groups using on-device AI or a user-configured BYOK provider.
+  - Inspect tab activity states (and process metrics when exposed by Chrome) without leaving the current page.
   - Pop any live tab out into a side mini window so users can browse other pages side by side and dock it back when done.
+  - Clean up redundant, inactive, or intent-matched tabs with deterministic actions and preview-first AI smart close.
 
 ## Experience Principles
 
-1. **Keyboard first.** Every core workflow starts from the keyboard (`Command+J` / `Control+J`, typing, arrow keys, `Enter`, `Escape`). Mouse controls remain accessible and responsive, never required for primary command dispatch.
-2. **Local and privacy-preserving by default.** Tab classification uses Chrome's built-in `LanguageModel` API on-device, and resource inspection uses Chrome's local `processes` API. No remote backend or user API key is required.
-3. **Opt-in clutter control.** Heavy or specialized workflows stay out of the home command list until the user enables them in Manage Extensions.
-4. **Safe before mutation.** Destructive or stateful browser operations validate preconditions before changing browser state, and closing the palette cancels pending work prior to native mutations.
-5. **Honest data semantics.** Where Chrome exposes process-level rather than per-tab metrics, the UI states that explicitly and deduplicates totals by process instead of inflating numbers.
+1. **Keyboard first.** Every core workflow starts from the keyboard (`Command+J` / `Control+J`, typing, arrow keys, `Enter`, `Backspace`, `Escape`). Mouse controls remain accessible and responsive, never required for primary command dispatch.
+2. **Local-first with optional BYOK.** AI features default to Chrome's built-in `LanguageModel` API on-device with zero configuration. Users who want stronger classification or non-Nano environments can opt into OpenRouter Jev (Decisions API) or any OpenAI-compatible endpoint using their own API key stored locally and sent only from the extension service worker.
+3. **Opt-in clutter control.** Optional workflows stay hidden until enabled in Manage Extensions, then surface directly in a flat Raycast-style command list with extension attribution instead of deep folder menus.
+4. **Safe before mutation.** Destructive or stateful browser operations validate preconditions before changing browser state, Smart Close always previews candidates before closing, and background AI runs expose explicit Cancel controls.
+5. **Honest data semantics.** On Chrome Stable, Tab Resources surfaces live `chrome.tabs` activity signals cleanly without requesting Dev-only manifest permissions; when `chrome.processes` metrics are available, process-level totals are deduplicated by PID rather than inflated.
 
 ## Scope
 
@@ -34,14 +35,15 @@ Scope reflects current repository commitments and intentional boundaries. Candid
 | --- | --- | --- | --- |
 | Included | In-page command palette (`Command+J` / `Control+J`) | Serves the core job of keyboard-first browser actions from any HTTP/HTTPS page without a toolbar popup. | `src/contentScripts/components/command-palette.tsx`, `src/manifest.ts` |
 | Included | Built-in vs. on-demand extension management | Keeps the default command list minimal while supporting modular browser utilities persisted in `chrome.storage.local`. | `src/features/extensions/registry.ts`, `src/features/extensions/store.ts` |
-| Included | Native AI tab grouping (`Topic` and `Kanban` presets + default preset settings) | Solves tab clutter directly via native Chrome tab groups and on-device `LanguageModel` without external APIs or separate dashboard pages. | `src/features/extensions/group-tabs/`, `src/background/apply-groups.ts` |
-| Included | Per-tab and per-process resource inspection (`Tab Resources`) | Helps users find memory- or CPU-heavy tabs quickly with accurate process-level deduplication. | `src/features/extensions/tab-resources/`, `src/background/tab-resources.ts` |
+| Included | Native AI tab grouping (`Topic` and `Kanban` presets + `Preset Settings`) | Solves tab clutter directly via native Chrome tab groups using on-device AI or configured BYOK providers, with background Sonner progress and cancellation. | `src/features/extensions/group-tabs/`, `src/background/apply-groups.ts` |
+| Included | Configurable AI providers (`AI Settings`: Chrome Built-in AI, OpenRouter Jev Decisions, OpenAI-compatible BYOK) | Keeps zero-setup local AI as default while letting users opt into specialized decision models (`typesafe/jev-1.16`) or standard chat models with zero `host_permissions`. | `src/features/ai-provider/`, `src/background/ai-provider.ts` |
+| Included | Tab state & resource inspection (`Tab Resources`) | Works on Chrome Stable with live `chrome.tabs` activity signals (`active`, `pinned`, `audible`, `discarded`, `frozen`, `lastAccessed`) and optional deduplicated `chrome.processes` metrics without Dev-channel permission warnings. | `src/features/extensions/tab-resources/`, `src/background/tab-resources.ts` |
 | Included | Window management (`Window Management`: side mini windows + dock back) | Lets users keep one or more live webpages visible beside their main browser window without iframe or CSP restrictions, then restore them cleanly. | `src/features/extensions/window-management/`, `src/background/window-management.ts` |
-| Included | Tab actions and AI smart close (`Tab Actions` + Sonner toast notifications) | Combines instant deterministic tab cleanup commands with a preview-before-close local AI selector that notifies via in-page Sonner toasts when background analysis finishes. | `src/features/extensions/tab-actions/`, `src/background/tab-actions.ts` |
+| Included | Tab actions and AI smart close (`Tab Actions` + Sonner toast notifications) | Combines instant deterministic tab cleanup commands with a preview-before-close AI selector (local or BYOK) that notifies via in-page Sonner toasts when background analysis finishes. | `src/features/extensions/tab-actions/`, `src/background/tab-actions.ts` |
 | Included | Automatic `en` and `zh-CN` localization with bilingual command search | Matches Chrome's UI language natively while letting Chinese users search commands by either Chinese titles or English keywords. | `src/i18n/`, `scripts/prepare.ts` |
 | Excluded | Extension toolbar popup (`action`) or standalone `options_ui` page | Keeping all interaction inside the palette preserves one entry point and avoids fragmented extension UI. | `test/manifest.test.ts` asserts `action`, `options_ui`, and `host_permissions` remain absent |
 | Excluded | Separate Kanban board web page or custom Kanban column presets | Native Chrome tab groups are the output surface; maintaining a separate Kanban app expands scope beyond a lightweight command launcher. | `src/features/extensions/group-tabs/types.ts`, `README.md` |
-| Excluded | Cloud AI backends or user-managed external API keys | Product relies on Chrome's built-in local APIs to avoid credential setup, server dependencies, and off-device data transmission. | `src/features/extensions/group-tabs/language-model.ts` |
+| Excluded | pal-hosted cloud AI backend, user accounts, or telemetry | Users either run locally via Chrome Built-in AI or bring their own API key directly to their chosen endpoint; pal operates no server. | `src/background/ai-provider.ts`, `src/manifest.ts` |
 | Deferred / Open | Additional Chrome Built-in AI extensions (e.g., bilingual webpage translation via `Translator` + `LanguageDetector`, page summarization via `Summarizer`) | Fits the on-demand extension model and local-AI strategy, but scope, DOM isolation rules, and UX triggers need design before committing. | Discussed as candidate extensions; no implementation in repository |
 | Deferred / Open | Manual in-palette language switcher | Automatic Chrome UI locale detection covers standard setups; overriding browser locale inside the palette is not yet requested. | `src/i18n/index.ts` supports runtime override, no UI trigger exists |
 
@@ -50,33 +52,34 @@ Scope reflects current repository commitments and intentional boundaries. Candid
 ### Primary command flow
 
 1. The user presses `Command+J` (macOS) or `Control+J` (other platforms) on an HTTP/HTTPS page.
-2. The palette opens with search focused and lists enabled commands grouped under **Built-in** and **On-demand** (empty groups stay hidden).
-3. The user types to filter, presses `Enter` to run an action or enter a sub-view, and reads immediate feedback in the status bar or dedicated view.
-4. Pressing `Escape` or the toggle shortcut closes the palette, clears transient status, cancels in-flight pre-mutation work, and resets navigation to the home view.
+2. The palette opens with search focused and lists built-in commands (**Hello World**, **Manage Extensions**, **AI Settings**) plus all enabled extension commands flattened directly under **On-demand** (empty groups stay hidden).
+3. The user types to filter, presses `Enter` to run an action or enter a sub-view, and reads immediate feedback in the status bar, dedicated view, or Sonner toast.
+4. Pressing `Escape` inside a sub-view (or `Backspace` when the search field is empty) steps back to the home view; pressing `Escape` on the home view closes the palette while letting background AI tasks finish and notify via Sonner toast.
 
 ### Extension lifecycle flow
 
 1. The user opens **Manage Extensions** from the home view.
-2. Selecting an on-demand extension loads it, persists its enabled state to `chrome.storage.local`, and synchronizes already-open tabs automatically.
-3. Disabling an extension removes it from the home view and peer tabs without cancelling an already-active tab-grouping run.
+2. Selecting an on-demand extension loads it, persists its enabled state to `chrome.storage.local`, surfaces its commands directly on the home list, and synchronizes already-open tabs automatically.
+3. Disabling an extension removes its commands from the home view and peer tabs without cancelling an already-active tab-grouping run.
 
-### Tab grouping and settings flow
+### Tab grouping, AI provider, and preset settings flow
 
-1. With **Group Tabs** enabled, the user opens **Group Tabs**, where the saved default preset (`Topic` by default) is preselected.
-2. Pressing `Enter` runs classification via on-device AI (falling back to the background service worker only when page context fails or is blocked and the background model is already available) and applies native Chrome tab groups.
-3. Selecting **Settings** lets the user switch the default preset (`Topic` or `Kanban`) with automatic save, cross-tab sync, and one-click restore to default.
+1. Optionally, the user opens **AI Settings** from the home view to choose between **Chrome Built-in AI (Local)**, **OpenRouter Jev (Decisions API)**, or **OpenAI-Compatible (BYOK)**, test connectivity, and save locally.
+2. With **Group Tabs** enabled, **Topic**, **Kanban**, and **Preset Settings** appear directly on the home list, with the saved default preset ordered first and marked **Default**.
+3. Running **Topic** or **Kanban** classifies tabs via the active AI provider (showing a cancellable Sonner progress toast if the palette is closed) and applies native Chrome tab groups.
+4. Selecting **Preset Settings** switches the default preset (`Topic` or `Kanban`) with automatic save, cross-tab sync, and one-click restore to default.
 
 ### Resource inspection flow
 
-1. With **Tab Resources** enabled, the user opens **Tab Resources** from the home view.
-2. The view fetches current-window tab and process metrics, renders a deduplicated summary alongside per-tab rows, and places live filtering at the top of the panel.
+1. With **Tab Resources** enabled, the user selects **Tab Resources** from the home view.
+2. The view fetches current-window tabs and activity states (`active`, `pinned`, `audible`, `discarded`, `frozen`, `lastAccessed`), enriches them with deduplicated `chrome.processes` metrics when available, and places live filtering at the top of the panel.
 3. The user filters by title, URL, or PID, triggers manual refresh without losing existing rows, or returns to the home command list.
 
 ### Window management flow
 
-1. With **Window Management** enabled, the user opens **Window Management** on any tab and selects **Pop Out Current Tab**.
+1. With **Window Management** enabled, the user runs **Pop Out Current Tab** directly from the home list on any tab.
 2. The first pop-out from a main window tiles the main window to the left and opens the live tab in a clean side popup window on the right without reloading; additional pop-outs cascade neatly on the right with no hard cap on count.
-3. Selecting **Dock Back to Main Window** (from either the mini window or main window) or **Dock All Mini Windows** moves tabs back into their original windows, restores pinned state, and restores the main window's original bounds once its last mini window returns.
+3. Running **Dock Back to Main Window** (from either the mini window or main window) or **Dock All Mini Windows** moves tabs back into their original windows, restores pinned state, and restores the main window's original bounds once its last mini window returns.
 
 ## Interface Model
 
@@ -95,5 +98,5 @@ Scope reflects current repository commitments and intentional boundaries. Candid
 
 - **Next on-demand extension priority:** Should the next extension target webpage bilingual translation (Chrome `Translator` + `LanguageDetector`), page summarization (`Summarizer`), or another workflow?
 - **Host-page DOM policy for future extensions:** Current extensions never mutate host-page content outside `#pal`. Adding a feature like immersive webpage translation would introduce controlled host-page DOM injection and needs an explicit isolation and cleanup contract.
-- **Browser support target (unknown):** Current `LanguageModel` and `chrome.processes` APIs target desktop Chromium/Chrome; Firefox and mobile support are unverified and currently outside tested targets.
+- **Browser support target (unknown):** Chrome Stable desktop is the primary verified target (with optional `LanguageModel` on-device AI or BYOK HTTPS/localhost providers); Firefox and mobile support are unverified and currently outside tested targets.
 - **Manual locale override (open):** Whether users need an explicit language toggle inside the palette instead of following Chrome's UI language.

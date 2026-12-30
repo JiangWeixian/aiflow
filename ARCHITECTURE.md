@@ -6,37 +6,40 @@ This document describes the system boundary, modules, data flows, key technical 
 
 pal is a self-contained Manifest V3 Chrome extension built with React 19, TypeScript, Vite 8, and Tailwind CSS v4.
 
-- **Inside the boundary:** Content script injection, Shadow DOM command palette UI, extension lifecycle registry and storage sync, local i18n catalog and `_locales/` generation, background service worker message router, native tab-group planner/applier, and Chrome process metrics collector.
-- **Outside the boundary:** Chrome's `tabs`, `tabGroups`, `storage`, `processes`, `i18n`, and built-in `LanguageModel` APIs, plus the host webpage DOM outside `#pal`. pal owns no remote server, telemetry backend, or cloud AI integration.
+- **Inside the boundary:** Content script injection, Shadow DOM command palette UI, extension lifecycle registry and storage sync, BYOK AI provider configuration and service-worker HTTP runners, local i18n catalog and `_locales/` generation, background service worker message router, native tab-group planner/applier, window manager, tab action executor, and tab state/process collector.
+- **Outside the boundary:** Chrome's `tabs`, `tabGroups`, `storage`, `windows`, `i18n`, built-in `LanguageModel`, and optional `processes` APIs; user-configured CORS-enabled HTTPS/localhost AI endpoints (only contacted when the user opts out of `chrome-local`); and the host webpage DOM outside `#pal`. pal owns no hosted server or telemetry backend.
 
 ## Module Map
 
 | Module | Responsibility |
 | --- | --- |
-| `src/manifest.ts` | Generates the Manifest V3 schema (`permissions`, `content_scripts`, `background`, `web_accessible_resources`, `default_locale`). |
+| `src/manifest.ts` | Generates the Manifest V3 schema (`permissions: ['tabs', 'tabGroups', 'storage']`, zero `host_permissions`, `content_scripts`, `background`, `web_accessible_resources`, `default_locale`). |
 | `scripts/prepare.ts` | Writes `extension/manifest.json`, generates `extension/_locales/{en,zh_CN}/messages.json`, and copies `public/assets/`. |
+| `scripts/package-extension.ts` | Validates the built `extension/` directory and writes reproducible release zips (`release/pal-v<version>-chrome.zip` or `pal-canary-chrome.zip`). |
 | `src/contentScripts/index.tsx` | Mounts `#pal`, attaches an open (dev) or closed (prod) Shadow root, injects `dist/contentScripts/style.css`, and renders `CommandPalette`. |
-| `src/contentScripts/components/command-palette.tsx` | Hosts Radix Dialog + `cmdk` shell, view navigation (`home`, `manage`, `group`, `resources`, `group-tabs-settings`), keyboard shortcuts, and bilingual keyword filtering. |
+| `src/contentScripts/components/command-palette.tsx` | Hosts Radix Dialog + `cmdk` shell, flat Raycast-style command list, sub-view routing (`home`, `manage`, `ai-settings`, `resources`, `group-tabs-settings`, `smart-close`), keyboard focus retention, layered `Escape`/`Backspace` navigation, and bilingual keyword filtering. |
 | `src/contentScripts/components/use-extension-registry.ts` | Connects `createExtensionStore` to `browser.storage.local` and `browser.storage.onChanged` for cross-tab synchronization. |
-| `src/contentScripts/views/style.css` | Tailwind CSS v4 entry, Shadow DOM `@layer base` `--tw-*` custom property defaults, design tokens on `:host`, and keyframes. |
+| `src/contentScripts/views/style.css` | Tailwind CSS v4 entry, Shadow DOM `@layer base` `--tw-*` custom property defaults, design tokens on `:host`, Sonner overrides, and keyframes. |
 | `src/i18n/messages.ts` | Authoritative typed message catalog (`enMessages`, `zhCNMessages`), compile-time `MessageParams<K>`, and Chrome `_locales` builder. |
 | `src/i18n/index.ts` | Locale resolution (`chrome.i18n.getUILanguage()` -> `navigator.language` -> `en`), `t()` interpolation, and locale-aware `formatTime()`. |
+| `src/features/ai-provider/` | Provider settings types/parsers (`types.ts`), `chrome.storage.local` store (`store.ts`), cross-tab React hook (`use-ai-provider.ts`), and `AI Settings` view (`ai-settings-view.tsx`). |
 | `src/features/extensions/types.ts` | Shared contracts for `ExtensionDefinition`, `CommandDefinition`, and `ExtensionSource`. |
 | `src/features/extensions/registry.ts` | Registers business extensions (`hello-world`, `group-tabs`, `tab-resources`, `window-management`, `tab-actions`) and parses stored enabled IDs. |
 | `src/features/extensions/store.ts` | Serialized async extension store handling built-in loading, on-demand enable/disable, storage reconciliation, and status messages. |
 | `src/features/extensions/hello-world/` | Built-in starter extension. |
-| `src/features/extensions/group-tabs/` | On-demand extension definition, `LanguageModel` prompt/schema helpers, strict plan validation, content execution controller, and persisted settings store + view. |
-| `src/features/extensions/tab-resources/` | On-demand extension definition, payload validation/deduplication (`types.ts`), request hook (`use-tab-resources.ts`), and resource dashboard view (`tab-resources-view.tsx`). |
-| `src/features/extensions/window-management/` | On-demand extension group (`Pop Out Current Tab`, `Dock Back to Main Window`, `Dock All Mini Windows`), pure side-by-side/cascade layout math (`types.ts`), and action hook (`use-window-management.ts`). |
-| `src/features/extensions/tab-actions/` | On-demand extension group (deterministic close/discard commands + `Smart Close Tabs (AI)`), JSON Schema AI selector (`smart-close-model.ts`, `smart-close-controller.ts`), Sonner notification hook (`use-tab-actions.ts`), and preview view (`smart-close-view.tsx`). |
-| `src/background/tab-actions.ts` | Deterministic tab close/discard execution, stale-safe selected-tab closing, and cancellable background Smart Close AI fallback. |
-| `src/background/main.ts` | Service worker runtime message dispatcher (`list-tabs`, `apply-groups`, `background-availability`, `background-group-tabs`, `cancel-background-group-tabs`, `tab-resources`, `window-pop-out`, `window-dock-back`, `window-dock-all`) and `windows.onRemoved` hook. |
+| `src/features/extensions/group-tabs/` | On-demand extension definition (`Topic`, `Kanban`, `Preset Settings`), compact 1-based ID + activity-state `LanguageModel` prompt/schema helpers, tolerant normalization + strict plan validation, background-capable content controller, and persisted preset settings store + view. |
+| `src/features/extensions/tab-resources/` | On-demand extension definition, tab state + optional process payload validation/deduplication (`types.ts`), request hook (`use-tab-resources.ts`), and dashboard view (`tab-resources-view.tsx`). |
+| `src/features/extensions/window-management/` | On-demand extension (`Pop Out Current Tab`, `Dock Back to Main Window`, `Dock All Mini Windows`), pure side-by-side/cascade layout math (`types.ts`), and action hook (`use-window-management.ts`). |
+| `src/features/extensions/tab-actions/` | On-demand extension (deterministic close/discard commands + `Smart Close Tabs (AI)`), JSON Schema AI selector (`smart-close-model.ts`, `smart-close-controller.ts`), Sonner notification hook (`use-tab-actions.ts`), and preview view (`smart-close-view.tsx`). |
+| `src/background/ai-provider.ts` | Service-worker-only BYOK runners for OpenRouter Jev Decisions (`choice` / `noul` parallel questions), OpenAI-compatible Chat Completions (`json_schema` -> `json_object` fallback), URL validation, and connection tests. |
+| `src/background/main.ts` | Service worker runtime message dispatcher (`list-tabs`, `apply-groups`, `background-availability`, `background-group-tabs`, `cancel-background-group-tabs`, `tab-resources`, `window-*`, `tab-actions-*`, `smart-close-*`, `ai-provider-test`) and `windows.onRemoved` hook. |
 | `src/background/window-management.ts` | Serialized multi-mini-window lifecycle service using `chrome.windows`, `chrome.tabs`, and `chrome.storage.session` (`pal-window-management-state`). |
-| `src/background/group-tabs.ts` | Lists window tabs, checks background `LanguageModel` availability, runs cancellable background grouping, and delegates mutation to `apply-groups.ts`. |
+| `src/background/group-tabs.ts` | Lists window tabs with activity states, routes BYOK vs. background `LanguageModel` grouping with `AbortController` support, and delegates mutation to `apply-groups.ts`. |
 | `src/background/apply-groups.ts` | Verifies tab snapshot integrity before mutating and applies native `chrome.tabs.group` / `chrome.tabGroups.update` idempotently. |
-| `src/background/tab-resources.ts` | Queries `chrome.processes` (`getProcessIdForTab`, `getProcessInfo`, `onUpdatedWithMemory` with timeout) and tags shared renderer PIDs. |
-| `test/` | Vitest unit tests covering manifest, Tailwind migration, i18n parity, extension store, settings store, plan validation, group application, content controller, and tab resources. |
-| `scripts/smoke.ts`, `scripts/smoke-tab-groups.ts` | Real Chromium Playwright smoke suites for dev (`en-US` and `zh-CN`), native tab grouping, and closed-Shadow-DOM production builds. |
+| `src/background/tab-actions.ts` | Deterministic tab close/discard execution, stale-safe selected-tab closing, and cancellable background Smart Close execution (local or BYOK). |
+| `src/background/tab-resources.ts` | Collects current-window `chrome.tabs` activity states on Chrome Stable and optionally enriches them via `chrome.processes` when exposed by the browser. |
+| `test/` | Vitest unit tests covering manifest, Tailwind migration, i18n parity, extension store, AI provider runners/settings, group settings, plan normalization/validation, group application, content controller, tab resources, window management, tab actions, and zip packaging. |
+| `scripts/smoke.ts`, `scripts/smoke-tab-groups.ts` | Real Chromium Playwright smoke suites for dev (`en-US` and `zh-CN`), native tab grouping, AI Settings persistence, and closed-Shadow-DOM production keyboard navigation. |
 
 ## System Diagram
 
@@ -54,18 +57,22 @@ flowchart LR
   subgraph Storage["chrome.storage.local"]
     EnabledKey["pal-enabled-extensions"]
     SettingsKey["pal-group-tabs-settings"]
+    AiProviderKey["pal-ai-provider-settings"]
   end
 
   subgraph Background["MV3 Service Worker (src/background/)"]
     Router["main.ts Message Router"]
     BgGroup["group-tabs.ts + apply-groups.ts"]
+    BgActions["tab-actions.ts + window-management.ts"]
+    BgByok["ai-provider.ts (Jev / OpenAI)"]
     BgAI["Background LanguageModel API"]
     BgProc["tab-resources.ts"]
   end
 
-  subgraph Chrome["Chrome Native APIs"]
-    TabsAPI["chrome.tabs & chrome.tabGroups"]
-    ProcAPI["chrome.processes"]
+  subgraph Chrome["Chrome Native APIs & Optional BYOK"]
+    TabsAPI["chrome.tabs, tabGroups & windows"]
+    ProcAPI["Optional chrome.processes"]
+    ByokAPI["User HTTPS / localhost AI Endpoint"]
   end
 
   Host --> Palette
@@ -74,14 +81,23 @@ flowchart LR
   Palette --> Controller
   Store <--> EnabledKey
   Store <--> SettingsKey
+  Store <--> AiProviderKey
   Controller --> PageAI
   Controller -- "browser.runtime.sendMessage" --> Router
-  Palette -- "tab-resources message" --> Router
+  Palette -- "tab-resources / actions / ai-test" --> Router
   Router --> BgGroup
+  Router --> BgActions
   Router --> BgProc
+  Router --> BgByok
   BgGroup --> BgAI
+  BgGroup --> BgByok
+  BgActions --> BgAI
+  BgActions --> BgByok
+  BgByok --> ByokAPI
   BgGroup --> TabsAPI
-  BgProc --> ProcAPI
+  BgActions --> TabsAPI
+  BgProc --> TabsAPI
+  BgProc -.-> ProcAPI
 ```
 
 ## Data and Control Flows
@@ -92,19 +108,20 @@ flowchart LR
 2. Enabling or disabling an on-demand extension enters an internal promise queue (`enqueue`) so rapid toggles serialize cleanly.
 3. On storage write, `browser.storage.onChanged` triggers `store.reconcile()` in all open tabs; peer tabs load newly enabled extensions or unload disabled ones and reset navigation if currently inside a disabled view.
 
-### 2. Native AI tab grouping with background fallback
+### 2. AI tab grouping and Smart Close with BYOK routing
 
-1. `runContentGrouping` requests the current window's tab snapshot via `list-tabs`.
-2. It checks `globalThis.LanguageModel.availability()` in the page context, streams download progress if `downloadable`/`downloading`, validates prompt token usage against `session.contextWindow`, and requests structured JSON constrained by JSON Schema (`topicResponseConstraint` or `kanbanResponseConstraint`).
-3. If the page context throws or Permissions Policy blocks `language-model`, the controller queries `background-availability` and delegates to `background-group-tabs` only when the background model is already `available`.
-4. Before any native mutation, `applyGroupPlan` verifies that the window's tab IDs still match `expectedTabIds` and validates the plan (`assertValidGroupPlan`: non-empty, unique case-insensitive names, exact one-to-one tab ID coverage, built-in Kanban states when using Kanban).
-5. Closing the palette aborts the `AbortController` (and sends `cancel-background-group-tabs` if running in background) before mutation starts.
+1. Both `runContentGrouping` and `runSmartCloseAnalysis` read `pal-ai-provider-settings` from `chrome.storage.local`.
+2. When `provider === 'chrome-local'`, execution runs in page context via `globalThis.LanguageModel` (remapping 9-digit Chrome tab IDs to compact 1-based `1..N` indices alongside domain + tab activity signals, normalizing minor omitted/duplicated IDs, and showing `Preparing on-device AI…` when `available` or progress reaches `100%`). If Permissions Policy blocks page-context AI, it falls back to the background service worker when the background model is `available`.
+3. When `provider` is `'jev-decisions'` or `'openai-compatible'`, the content controller skips page-context `LanguageModel` and sends the request to the background service worker (`src/background/ai-provider.ts`), where API keys remain isolated and requests support `AbortController` cancellation:
+   - **Jev Decisions** issues parallel `choice` questions (grouping) or `noul` probability questions filtered by `smartCloseThreshold` (Smart Close) against `POST .../alpha/decisions`.
+   - **OpenAI-Compatible** implements `LanguageModelSession` over `/chat/completions`, attempting `json_schema` strict mode with automatic `json_object` fallback on `400`, reusing the same prompt builders and normalizers.
+4. Before mutating Chrome tab groups, `applyGroupPlan` verifies that the window's tab IDs still match `expectedTabIds` and runs `assertValidGroupPlan`. Closing the palette lets runs continue in the background with a cancellable Sonner toast.
 
-### 3. Tab resource collection
+### 3. Tab state and optional process resource collection
 
 1. `useTabResources` tracks a monotonic `activeRequestIdRef` so stale responses cannot overwrite newer refreshes or cancelled views, and preserves existing rows while refreshing.
-2. `collectTabResources` resolves each tab's process ID via `chrome.processes.getProcessIdForTab`, fetches immediate process snapshots, and waits up to `DEFAULT_PROCESS_METRICS_TIMEOUT_MS` (`5000ms`) for one `onUpdatedWithMemory` sample to populate CPU and memory fields.
-3. `summarizeTabResources` deduplicates totals by `processId` so tabs sharing a renderer process are never double-counted.
+2. `collectTabResources` always reads live `chrome.tabs` activity signals (`active`, `pinned`, `audible`, `discarded`, `frozen`, `lastAccessed`) so **Tab Resources** works cleanly on Chrome Stable with zero `processes` manifest permission.
+3. If `chrome.processes` happens to exist at runtime (e.g., Chrome Dev/Canary), it enriches rows with `getProcessIdForTab`, `getProcessInfo`, and `onUpdatedWithMemory` (bounded by `DEFAULT_PROCESS_METRICS_TIMEOUT_MS`) and deduplicates totals by `processId` via `summarizeTabResources`.
 
 ### 4. Window management (unlimited side mini windows)
 
@@ -132,9 +149,13 @@ The palette mounts inside a Shadow root (`open` in dev for Playwright inspection
 
 Both built-in and on-demand extensions implement `ExtensionDefinition` with an async `load()` returning an action or command group. Both `store.ts` and `settings-store.ts` serialize reads/writes through an internal promise queue so rapid user interactions converge to the latest intent without race conditions.
 
+### Zero `host_permissions` BYOK via MV3 service worker
+
+External AI calls (`src/background/ai-provider.ts`) run exclusively inside the MV3 service worker against CORS-enabled HTTPS (or `http://localhost` / `http://127.0.0.1`) endpoints. This keeps user API keys out of host-page content scripts, avoids `chrome.permissions.request()` user-gesture constraints from content-script-triggered overlays, and keeps `manifest.json` strictly minimal (`tabs`, `tabGroups`, `storage`).
+
 ### Validation at system boundaries
 
-Untrusted data crossing Chrome messaging, storage, or model output boundaries is parsed and validated before reaching business logic (`parseEnabledExtensionIds`, `parseDefaultPreset`, `parseTabResourceUsages`, `assertValidGroupPlan`, and integer/type checks in `src/background/main.ts`).
+Untrusted data crossing Chrome messaging, storage, or model output boundaries is parsed and validated before reaching business logic (`parseEnabledExtensionIds`, `parseDefaultPreset`, `parseAiProviderSettings`, `parseAiProviderTestResult`, `parseTabResourceUsages`, `normalizeGroupPlanOutput` + `assertValidGroupPlan`, and integer/type checks in `src/background/main.ts`).
 
 ## Extension Points
 

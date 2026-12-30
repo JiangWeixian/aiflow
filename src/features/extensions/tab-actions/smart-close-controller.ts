@@ -7,6 +7,7 @@ import type {
 import browser from 'webextension-polyfill'
 
 import { t } from '../../../i18n'
+import { readAiProviderSettings } from '../../ai-provider/store'
 import {
   createGroupingSession,
   getLanguageModel,
@@ -92,6 +93,37 @@ async function runBackgroundFallback(
   }
 }
 
+async function runRemoteSmartClose(
+  signal: AbortSignal,
+  instruction: string,
+  modelLabel: string,
+  onProgress: (message: string) => void,
+): Promise<SmartCloseAnalysisResult> {
+  const runId = createRunId()
+  const cancelBackground = () => {
+    void browser.runtime.sendMessage({
+      type: 'tab-actions-smart-close-cancel',
+      runId,
+    } satisfies TabActionsMessage).catch(() => undefined)
+  }
+  signal.addEventListener('abort', cancelBackground, { once: true })
+
+  try {
+    signal.throwIfAborted()
+    onProgress(t('aiProviderRunningRemote', { model: modelLabel }))
+    const raw = await browser.runtime.sendMessage({
+      type: 'tab-actions-smart-close-background',
+      runId,
+      instruction,
+    } satisfies TabActionsMessage)
+    signal.throwIfAborted()
+    return parseSmartCloseAnalysisResult(raw)
+  }
+  finally {
+    signal.removeEventListener('abort', cancelBackground)
+  }
+}
+
 export async function runSmartCloseAnalysis(
   signal: AbortSignal,
   instruction: string,
@@ -104,6 +136,16 @@ export async function runSmartCloseAnalysis(
 
   signal.throwIfAborted()
   onProgress(t('groupTabsCheckingTabs'))
+
+  const providerSettings = await readAiProviderSettings()
+  signal.throwIfAborted()
+  if (providerSettings.provider !== 'chrome-local') {
+    const modelLabel = providerSettings.provider === 'jev-decisions'
+      ? providerSettings.jev.model
+      : providerSettings.openai.model
+    return await runRemoteSmartClose(signal, trimmedInstruction, modelLabel, onProgress)
+  }
+
   const rawSnapshot = await browser.runtime.sendMessage({
     type: 'tab-actions-list-tabs',
   } satisfies TabActionsMessage)

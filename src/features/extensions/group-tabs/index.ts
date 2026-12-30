@@ -40,9 +40,9 @@ export function createGroupTabsExtension(
         {
           kind: 'action',
           id: 'group-tabs:settings',
-          title: t('settingsTitle'),
+          title: t('groupTabsPresetSettingsTitle'),
           source: 'on-demand',
-          keywords: ['Settings'],
+          keywords: ['Preset Settings', 'Settings'],
           run: openGroupTabsSettings,
         },
       ],

@@ -11,6 +11,7 @@ import type {
 
 import browser from 'webextension-polyfill'
 import { t } from '../../../i18n'
+import { readAiProviderSettings } from '../../ai-provider/store'
 import {
   createGroupingSession,
   getLanguageModel,
@@ -164,6 +165,35 @@ async function applyContentPlan(
   return reportSuccess(result, onState)
 }
 
+async function runRemoteProviderGrouping(
+  signal: AbortSignal,
+  onState: (state: GroupTabsState) => void,
+  preset: GroupingPreset,
+  modelLabel: string,
+): Promise<ApplyGroupResult> {
+  const runId = createRunId()
+  const cancelBackground = () => {
+    void browser.runtime.sendMessage({ type: 'cancel-background-group-tabs', runId } satisfies TabMessage)
+      .catch(() => undefined)
+  }
+  signal.addEventListener('abort', cancelBackground, { once: true })
+
+  try {
+    signal.throwIfAborted()
+    onState({
+      phase: 'grouping',
+      message: t('aiProviderRunningRemote', { model: modelLabel }),
+      progress: null,
+    })
+    const result = await sendTabMessage({ type: 'background-group-tabs', runId, preset }) as ApplyGroupResult
+    signal.throwIfAborted()
+    return reportSuccess(result, onState)
+  }
+  finally {
+    signal.removeEventListener('abort', cancelBackground)
+  }
+}
+
 export async function runContentGrouping(
   signal: AbortSignal,
   onState: (state: GroupTabsState) => void,
@@ -176,6 +206,16 @@ export async function runContentGrouping(
       message: t('groupTabsCheckingTabs'),
       progress: null,
     })
+
+    const providerSettings = await readAiProviderSettings()
+    signal.throwIfAborted()
+    if (providerSettings.provider !== 'chrome-local') {
+      const modelLabel = providerSettings.provider === 'jev-decisions'
+        ? providerSettings.jev.model
+        : providerSettings.openai.model
+      return await runRemoteProviderGrouping(signal, onState, preset, modelLabel)
+    }
+
     const snapshot = await sendTabMessage({ type: 'list-tabs' }) as TabSnapshot
     signal.throwIfAborted()
     if (snapshot.tabs.length === 0)

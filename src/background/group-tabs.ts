@@ -4,11 +4,13 @@ import type { LanguageModelAvailability } from '../features/extensions/group-tab
 import type { ApplyGroupResult, GroupingPreset, TabDescriptor } from '../features/extensions/group-tabs/types'
 import browser from 'webextension-polyfill'
 
+import { readAiProviderSettings } from '../features/ai-provider/store'
 import {
   createGroupingSession,
   getLanguageModel,
   promptForGroupPlan,
 } from '../features/extensions/group-tabs/language-model'
+import { groupTabsWithProvider } from './ai-provider'
 import { applyGroupPlan } from './apply-groups'
 
 let activeRun: { id: string, controller: AbortController } | null = null
@@ -74,26 +76,40 @@ export async function runBackgroundGroupTabs(
   activeRun = { id: runId, controller }
 
   try {
-    const model = getLanguageModel()
-    const availability = await model.availability()
+    const providerSettings = await readAiProviderSettings()
     signal.throwIfAborted()
-    if (availability !== 'available') {
-      throw new Error(`Background grouping requires an available model; current state is ${availability}`)
-    }
 
-    const snapshot = await listWindowTabs(senderWindowId)
-    signal.throwIfAborted()
-    if (snapshot.tabs.length === 0)
-      throw new Error('No tabs to group')
-
-    const session = await createGroupingSession(model, signal)
     let plan
-    try {
+    let snapshot
+    if (providerSettings.provider !== 'chrome-local') {
+      snapshot = await listWindowTabs(senderWindowId)
       signal.throwIfAborted()
-      plan = await promptForGroupPlan(session, snapshot.tabs, signal, preset)
+      if (snapshot.tabs.length === 0)
+        throw new Error('No tabs to group')
+
+      plan = await groupTabsWithProvider(providerSettings, snapshot.tabs, preset, signal)
     }
-    finally {
-      session.destroy()
+    else {
+      const model = getLanguageModel()
+      const availability = await model.availability()
+      signal.throwIfAborted()
+      if (availability !== 'available') {
+        throw new Error(`Background grouping requires an available model; current state is ${availability}`)
+      }
+
+      snapshot = await listWindowTabs(senderWindowId)
+      signal.throwIfAborted()
+      if (snapshot.tabs.length === 0)
+        throw new Error('No tabs to group')
+
+      const session = await createGroupingSession(model, signal)
+      try {
+        signal.throwIfAborted()
+        plan = await promptForGroupPlan(session, snapshot.tabs, signal, preset)
+      }
+      finally {
+        session.destroy()
+      }
     }
 
     signal.throwIfAborted()

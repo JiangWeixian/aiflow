@@ -5,11 +5,13 @@
 [![pnpm](https://img.shields.io/badge/pnpm-12.31.0-f69220?style=flat-square&logo=pnpm)](package.json)
 [![Chrome MV3](https://img.shields.io/badge/manifest-V3-4285f4?style=flat-square&logo=googlechrome)](src/manifest.ts)
 
-pal is a Manifest V3 Chrome extension that injects a keyboard-driven command palette into HTTP and HTTPS pages for local tab grouping, tab resource inspection, window management, and on-demand extensions.
+pal is a Manifest V3 Chrome extension that injects a keyboard-driven command palette into HTTP and HTTPS pages for AI tab grouping, tab cleanup, tab state/resource inspection, side mini-window management, and optional BYOK AI providers.
 
 ## Requirements
 
-- Chrome or Chromium with Manifest V3 support (on-device tab grouping requires Chrome's built-in `LanguageModel` API; tab resource metrics require `chrome.processes`).
+- Chrome or Chromium with Manifest V3 support.
+  - On-device AI uses Chrome's built-in `LanguageModel` API by default, or any configured BYOK provider (**OpenRouter Jev Decisions** / **OpenAI-compatible**).
+  - **Tab Resources** works on Chrome Stable using `chrome.tabs` activity signals (`active`, `pinned`, `audible`, `discarded`, `frozen`, `lastAccessed`) and enriches with process metrics automatically when `chrome.processes` is available.
 - Node.js `>=22.22.1` (from `package.json`).
 - Corepack with `pnpm@12.31.0` (from `package.json`).
 
@@ -39,20 +41,20 @@ pal is a Manifest V3 Chrome extension that injects a keyboard-driven command pal
 ### Command palette
 
 - Press `Command+J` on macOS or `Control+J` on other platforms to toggle the palette.
-- Type to filter commands. On Chinese (`zh-CN`) browser locales, commands render in Chinese while keeping English search keywords.
-- Use `ArrowUp` and `ArrowDown` to move selection, `Enter` to run, and `Escape` to close.
-- Run **Hello World** to display a greeting in the result bar.
+- Type to filter commands directly from a flat Raycast-style home list. On Chinese (`zh-CN`) browser locales, commands render in Chinese while keeping English search keywords.
+- Use `ArrowUp` and `ArrowDown` to move selection, `Enter` to run, `Backspace` (on an empty search box) to return from sub-views, and `Escape` to step back or close.
+- Run **Hello World** to display a greeting in the result bar, or open **AI Settings** to switch between Chrome's built-in local AI, **OpenRouter Jev (Decisions API)**, and **OpenAI-Compatible (BYOK)** endpoints.
 
 ### On-demand extensions
 
-Built-in commands load automatically. **Group Tabs**, **Tab Resources**, **Window Management**, and **Tab Actions** remain hidden from the home view until enabled in **Manage Extensions**.
+Built-in commands load automatically. **Group Tabs**, **Tab Resources**, **Window Management**, and **Tab Actions** remain hidden until enabled in **Manage Extensions**; once enabled, their commands appear directly on the home list with extension attribution.
 
 1. Select **Manage Extensions**, then enable **Group Tabs**, **Tab Resources**, **Window Management**, or **Tab Actions**.
-2. Select **Back to commands** to return to the home list.
-3. Open **Group Tabs** to run **Topic** (inferred topic groups), **Kanban** (`To Do`, `In Progress`, `Done`), or **Settings** (choose the default preselected preset).
-4. Open **Tab Resources** to inspect per-tab and deduplicated per-process memory, JavaScript heap, CPU, and network metrics, filter by title/URL/PID, and refresh on demand.
-5. Open **Window Management** to pop the current live tab out into a side mini window without reloading, create as many side mini windows as needed, and dock one or all mini windows back to the main window.
-6. Open **Tab Actions** to run deterministic tab commands (close current/other/right/duplicate tabs, discard inactive tabs) or **Smart Close Tabs (AI)** with dry-run preview and Sonner toast notifications while AI runs in the background.
+2. Press `Escape` or select **Back to commands** to return to the home list.
+3. Run **Topic** (inferred topic groups), **Kanban** (`To Do`, `In Progress`, `Done`), or **Preset Settings** from **Group Tabs**. Grouping keeps running in the background with a cancellable Sonner progress toast if you close the palette.
+4. Open **Tab Resources** to inspect live tab states (`active`, `pinned`, `audible`, `discarded`, `frozen`, `lastAccessed`) plus optional process metrics when available, filter by title/URL/PID, and refresh on demand.
+5. Run **Pop Out Current Tab**, **Dock Back to Main Window**, or **Dock All Mini Windows** from **Window Management** to manage unlimited side mini windows without reloading tabs.
+6. Run deterministic **Tab Actions** (close current/other/right/duplicate tabs, discard inactive tabs) or open **Smart Close Tabs (AI)** for dry-run preview and background Sonner toast notifications.
 
 ### Localization
 
@@ -66,6 +68,7 @@ Persistent extension settings live in `chrome.storage.local` and synchronize acr
 | --- | --- | --- | --- | --- |
 | `pal-enabled-extensions` | `('group-tabs' \| 'tab-resources' \| 'window-management' \| 'tab-actions')[]` | `[]` | `["group-tabs", "tab-actions"]` | Enabled on-demand extension IDs parsed by `parseEnabledExtensionIds` in `src/features/extensions/registry.ts`. |
 | `pal-group-tabs-settings` | `{ defaultPreset: 'topics' \| 'kanban' }` | `{ defaultPreset: 'topics' }` | `{ "defaultPreset": "kanban" }` | Default Group Tabs preset parsed by `parseDefaultPreset` in `src/features/extensions/group-tabs/settings-store.ts`. |
+| `pal-ai-provider-settings` | `AiProviderSettings` | `{ provider: 'chrome-local', jev: { endpoint: 'https://openrouter.ai/api/alpha/decisions', model: 'typesafe/jev-1.16', apiKey: '', topicLabels: <locale default>, smartCloseThreshold: 0.65 }, openai: { baseUrl: 'https://openrouter.ai/api/v1', model: 'google/gemini-2.5-flash', apiKey: '' } }` | `{ "provider": "jev-decisions", "jev": { "model": "typesafe/jev-1.16" } }` | Active AI provider and BYOK configuration parsed by `parseAiProviderSettings` in `src/features/ai-provider/types.ts`. |
 | `pal-window-management-state` (`storage.session`) | `ManagedMiniWindow[]` | `[]` | `[]` | Active popped-out mini windows and saved main-window bounds parsed by `parseManagedMiniWindows` in `src/features/extensions/window-management/types.ts`. |
 
 ## Development
@@ -75,12 +78,14 @@ Build and verification commands from `package.json`:
 ```sh
 corepack pnpm dev               # Development build (open Shadow DOM) in extension/
 corepack pnpm build             # Production build (closed Shadow DOM) in extension/
+corepack pnpm build:zip         # Package extension/ into release/pal-v<version>-chrome.zip
+corepack pnpm package           # Production build + zip archive
 corepack pnpm typecheck         # TypeScript typecheck
 corepack pnpm lint              # ESLint (@antfu/eslint-config + eslint-plugin-chrome-extensions)
 corepack pnpm test              # Vitest unit tests
-corepack pnpm smoke             # Dev build + Chromium smoke (en-US, zh-CN, settings, resources)
+corepack pnpm smoke             # Dev build + Chromium smoke (en-US, zh-CN, settings, AI provider, resources)
 corepack pnpm smoke:tabs        # Dev build + Chromium native tab-grouping smoke
-corepack pnpm smoke:production  # Production build + closed Shadow DOM verification
+corepack pnpm smoke:production  # Production build + closed Shadow DOM & keyboard navigation verification
 ```
 
 After running `corepack pnpm smoke` or `corepack pnpm smoke:tabs`, run `corepack pnpm build` or `corepack pnpm smoke:production` to leave production artifacts in `extension/`.

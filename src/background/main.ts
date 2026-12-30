@@ -2,9 +2,11 @@ import type { Runtime } from 'webextension-polyfill'
 
 import type { GroupingPreset } from '../features/extensions/group-tabs/types'
 import browser from 'webextension-polyfill'
+import { parseAiProviderSettings } from '../features/ai-provider/types'
 import { assertValidGroupPlan } from '../features/extensions/group-tabs/validate'
 import { isDeterministicTabAction } from '../features/extensions/tab-actions/types'
 
+import { testAiProviderConnection } from './ai-provider'
 import { applyGroupPlan } from './apply-groups'
 import {
   cancelBackgroundGroupTabs,
@@ -127,6 +129,8 @@ browser.runtime.onMessage.addListener((message: unknown, sender: Runtime.Message
       return backgroundSmartCloseFromMessage(message, sender)
     case 'tab-actions-smart-close-cancel':
       return cancelBackgroundSmartClose(requireRunId(message.runId))
+    case 'ai-provider-test':
+      return testAiProviderConnection(parseAiProviderSettings(message.settings))
     default:
       return undefined
   }

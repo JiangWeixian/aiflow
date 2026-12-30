@@ -135,7 +135,7 @@ async function verifyExtensionLifecycle(page: Page, host: Locator, shortcut: str
   const verifyPresets = async () => {
     await option(/^Topic/).waitFor({ state: 'visible' })
     await option(/^Kanban/).waitFor({ state: 'visible' })
-    await option(/^Settings/).waitFor({ state: 'visible' })
+    await option(/^Preset Settings/).waitFor({ state: 'visible' })
     assert.equal(await option(/^Kanban Preset/).count(), 0, 'Kanban Preset should not be a standalone command')
   }
 
@@ -296,7 +296,7 @@ async function verifyExtensionLifecycle(page: Page, host: Locator, shortcut: str
   await peerPage.close()
   console.log('PASS re-enabling restores the same presets and synchronizes the peer tab again')
 
-  await select('Settings')
+  await select('Preset Settings')
   await dialog.getByRole('heading', { name: 'Choose a default classification preset', exact: true }).waitFor({ state: 'visible' })
   await dialog.getByRole('radio', { name: /^Kanban/ }).check()
   await dialog.getByText('Kanban will be used for new runs', { exact: true }).waitFor({ state: 'visible' })
@@ -331,7 +331,7 @@ async function verifyExtensionLifecycle(page: Page, host: Locator, shortcut: str
   assert.match(await kanbanOption.textContent() ?? '', /Default/)
   assert.equal(await kanbanOption.getAttribute('aria-selected'), 'true', 'Kanban should sort first and be selected by default')
 
-  await select('Settings')
+  await select('Preset Settings')
   await dialog.getByRole('button', { name: 'Restore default', exact: true }).click()
   await dialog.getByText('Topic will be used for new runs', { exact: true }).waitFor({ state: 'visible' })
   assert.equal(await readDefaultPreset(worker), 'topics')
@@ -576,6 +576,38 @@ async function verifyExtensionLifecycle(page: Page, host: Locator, shortcut: str
   await smartClosePanel.getByRole('button', { name: 'Back to commands', exact: true }).click()
   await option(/^Smart Close Tabs/).waitFor({ state: 'visible' })
   console.log('PASS Tab Actions closes duplicate tabs, renders styled Sonner toasts in Shadow DOM, and opens Smart Close')
+
+  await select('AI Settings')
+  const aiPanel = dialog.locator('[data-view="ai-settings"]')
+  await aiPanel.getByRole('heading', { name: 'Choose the model backend for tab grouping and smart close', exact: true }).waitFor({ state: 'visible' })
+  await aiPanel.getByRole('button', { name: /Jev Decisions/ }).click()
+  await aiPanel.locator('#pal-jev-model').fill('~typesafe/jev-latest')
+  await aiPanel.locator('#pal-jev-topics').fill('Work, Docs, Other')
+  await aiPanel.getByRole('button', { name: 'Save settings', exact: true }).click()
+  await aiPanel.getByText('Saved · active provider: Jev Decisions', { exact: true }).waitFor({ state: 'visible' })
+
+  const storedAiSettings = await worker.evaluate(async () => {
+    const chrome = (globalThis as unknown as {
+      chrome: {
+        storage: {
+          local: {
+            get: (key: string) => Promise<Record<string, unknown>>
+          }
+        }
+      }
+    }).chrome
+    const stored = await chrome.storage.local.get('pal-ai-provider-settings')
+    return stored['pal-ai-provider-settings']
+  }) as { provider?: string, jev?: { model?: string, topicLabels?: string[] } } | undefined
+  assert.equal(storedAiSettings?.provider, 'jev-decisions', 'AI provider selection should persist in storage.local')
+  assert.equal(storedAiSettings?.jev?.model, '~typesafe/jev-latest', 'Jev model ID should persist')
+  assert.deepEqual(storedAiSettings?.jev?.topicLabels, ['Work', 'Docs', 'Other'], 'Jev topic labels should persist')
+
+  await aiPanel.getByRole('button', { name: 'Reset to local AI', exact: true }).click()
+  await aiPanel.getByText('Saved · active provider: Chrome Built-in AI', { exact: true }).waitFor({ state: 'visible' })
+  await aiPanel.getByRole('button', { name: 'Back to commands', exact: true }).click()
+  await option(/^AI Settings/).waitFor({ state: 'visible' })
+  console.log('PASS AI Settings persists Jev BYOK config in storage.local and resets cleanly to local AI')
 }
 
 async function verifyProductionHost(page: Page, host: Locator, shortcut: string, worker: Worker) {
@@ -692,7 +724,7 @@ async function verifyChineseLocale(origin: string, extensionPath: string, shortc
     // Verify Group Tabs Settings in zh-CN directly from root list
     await input.fill('标签页分组')
     assert.equal(await option(/^主题/).getAttribute('aria-selected'), 'true', 'Chinese Topic preset should be selected first')
-    await input.fill('Settings')
+    await input.fill('Preset Settings')
     await input.press('Enter')
     await dialog.getByRole('heading', { name: '选择默认分类预设', exact: true }).waitFor({ state: 'visible' })
     await dialog.getByRole('button', { name: '返回命令列表', exact: true }).click()

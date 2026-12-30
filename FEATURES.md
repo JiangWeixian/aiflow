@@ -8,9 +8,10 @@ This document expands the product scope in [PRODUCT.md](PRODUCT.md) into user-vi
 | --- | --- | --- | --- |
 | Command Palette | Open, search, and run browser commands from any HTTP/HTTPS page with the keyboard. | Current | `src/contentScripts/components/command-palette.tsx`, `scripts/smoke.ts` |
 | On-Demand Extension Management | Enable or disable optional workflows without cluttering the default command list. | Current | `src/features/extensions/registry.ts`, `src/features/extensions/store.ts`, `test/extensions.test.ts` |
-| Group Tabs | Organize the current window's tabs into native Chrome tab groups via local AI. | Current | `src/features/extensions/group-tabs/`, `scripts/smoke-tab-groups.ts` |
-| Group Tabs Settings | Choose and persist the default classification preset for Group Tabs. | Current | `src/features/extensions/group-tabs/group-tabs-settings-view.tsx`, `test/group-tabs-settings.test.ts` |
-| Tab Resources | Inspect current-window tab and renderer-process memory, JS heap, CPU, and network usage. | Current | `src/features/extensions/tab-resources/`, `test/tab-resources.test.ts` |
+| AI Settings (BYOK Provider) | Choose between Chrome's built-in local AI, OpenRouter Jev Decisions, or any OpenAI-compatible endpoint. | Current | `src/features/ai-provider/`, `src/background/ai-provider.ts`, `test/ai-provider.test.ts` |
+| Group Tabs | Organize the current window's tabs into native Chrome tab groups via local or BYOK AI. | Current | `src/features/extensions/group-tabs/`, `scripts/smoke-tab-groups.ts` |
+| Group Tabs Preset Settings | Choose and persist the default classification preset for Group Tabs. | Current | `src/features/extensions/group-tabs/group-tabs-settings-view.tsx`, `test/group-tabs-settings.test.ts` |
+| Tab Resources | Inspect current-window tab activity states on Chrome Stable, plus optional deduplicated process metrics when available. | Current | `src/features/extensions/tab-resources/`, `test/tab-resources.test.ts` |
 | Window Management | Pop live tabs into unlimited side mini windows and dock one or all back to the main window. | Current | `src/features/extensions/window-management/`, `src/background/window-management.ts`, `test/window-management.test.ts` |
 | Tab Actions | Run instant tab cleanup commands or AI Smart Close with dry-run preview and Sonner toast notifications. | Current | `src/features/extensions/tab-actions/`, `src/background/tab-actions.ts`, `test/tab-actions.test.ts` |
 | Localization (`en` / `zh-CN`) | Use the extension in English or Simplified Chinese based on browser language while keeping bilingual command search. | Current | `src/i18n/`, `test/i18n.test.ts`, `scripts/smoke.ts` |
@@ -31,18 +32,19 @@ Provide one fast, keyboard-first overlay on HTTP and HTTPS pages for searching a
 
 | Action | Expected Behavior |
 | --- | --- |
-| Press toggle shortcut while closed | Opens the centered palette with search input focused and displays available commands grouped under **Built-in** and **On-demand**. |
-| Type in the search field | Filters visible commands live by title and keywords; displays an empty message if nothing matches. |
-| Press `ArrowUp` / `ArrowDown` | Moves selection across enabled commands and scrolls the active item into view. |
-| Press `Enter` or click a command | Executes an action command (clearing prior status first) or navigates into a sub-view/group (clearing search while keeping current status). |
+| Press toggle shortcut while closed | Opens the centered palette with search input focused and displays available commands in a flat list grouped under **Built-in** and **On-demand** (with extension attribution on the right). |
+| Type in the search field | Filters visible commands live by title, extension name, and bilingual keywords; displays an empty message if nothing matches. |
+| Press `ArrowUp` / `ArrowDown` | Moves selection across enabled commands and scrolls the active item into view without losing keyboard focus. |
+| Press `Enter` or click a command | Executes an action command (clearing prior status first) or navigates into a real sub-view (clearing search while preserving focus). |
 | Select **Hello World** | Displays `Hello from pal.` (or `来自 pal 的问候。` in `zh-CN`) in the command result status bar. |
-| Press `Escape` or toggle shortcut while open | Closes the palette, clears status messages, cancels active pre-mutation work, and resets navigation to the home view. |
+| Press `Backspace` on an empty search box in a sub-view | Returns to the home command list. |
+| Press `Escape` | Steps back from a sub-view to the home list; on the home list, closes the palette and resets transient status while allowing background AI tasks (Group Tabs / Smart Close) to keep running with Sonner toasts. |
 
 ### States
 
 | State | Expected Behavior |
 | --- | --- |
-| Default (initial open) | Shows **Hello World** and **Manage Extensions** under **Built-in**; hides the **On-demand** group heading when no on-demand extension is enabled. |
+| Default (initial open) | Shows **Hello World**, **Manage Extensions**, and **AI Settings** under **Built-in**; hides the **On-demand** group heading when no on-demand extension is enabled. |
 | Empty filter | Displays `No commands found.` (`未找到匹配的命令。`) in the status container while keeping the input and footer usable. |
 | Result / Status active | Renders command feedback in a scrollable status region above the footer; hides the region when empty. |
 | Scaled text / narrow viewport | Fits within viewports down to `320x667` at `200%` root font size without horizontal overflow or clipped keycaps. |
@@ -73,10 +75,10 @@ Allow users to enable optional extensions when needed and disable them to keep t
 
 | Action | Expected Behavior |
 | --- | --- |
-| Open **Manage Extensions** | Clears search, shows **Back to commands**, and lists on-demand extensions (**Group Tabs**, **Tab Resources**, **Window Management**) with current `Enable` / `Disable` state. |
-| Select an extension to enable | Loads the extension, persists its ID to local extension storage, updates its status to `Enabled` (`已启用`), shows `<Title> enabled`, and adds it to the home view on this tab and all already-open tabs. |
-| Select an extension to disable | Removes its ID from storage, updates its status to `Not enabled` (`未启用`), shows `<Title> disabled`, and removes it from the home view across tabs. If a peer tab is currently inside that extension's sub-view, that peer tab returns to the home view and clears search. |
-| Select **Back to commands** | Returns to the home view and clears search. |
+| Open **Manage Extensions** | Clears search, keeps keyboard focus in the search input, shows **Back to commands**, and lists on-demand extensions (**Group Tabs**, **Tab Resources**, **Window Management**, **Tab Actions**) with current `Enable` / `Disable` state. |
+| Select an extension to enable | Loads the extension, persists its ID to local extension storage, updates its status to `Enabled` (`已启用`), shows `<Title> enabled`, and surfaces its commands directly on the home list across this tab and all already-open tabs. |
+| Select an extension to disable | Removes its ID from storage, updates its status to `Not enabled` (`未启用`), shows `<Title> disabled`, and removes its commands from the home list across tabs. If a peer tab is currently inside that extension's sub-view, that peer tab returns to the home view and clears search. |
+| Select **Back to commands** or press `Escape` | Returns to the home view and clears search. |
 
 ### States
 
@@ -97,35 +99,76 @@ Allow users to enable optional extensions when needed and disable them to keep t
 - [ ] Enabling an extension persists across page reloads and synchronizes immediately to an already-open peer tab.
 - [ ] Disabling removes the extension from storage, the home view, and peer tabs; re-enabling restores the same commands cleanly.
 
-## Feature: Group Tabs
+## Feature: AI Settings (BYOK Provider)
 
 ### Purpose
 
-Classify all open tabs in the current browser window into native Chrome tab groups using on-device AI.
+Let users keep Chrome's built-in on-device AI as the zero-setup default or configure a personal OpenRouter Jev (Decisions API) or OpenAI-compatible Chat Completions endpoint for higher-accuracy tab grouping and smart close.
 
 ### Entry Points
 
-- Enable **Group Tabs** in **Manage Extensions**, return to the home view, and select **Group Tabs** (`标签页分组`).
+- Select **AI Settings** (`AI 设置`) from the **Built-in** section of the home command list.
 
 ### User Actions
 
 | Action | Expected Behavior |
 | --- | --- |
-| Open **Group Tabs** | Clears search and lists **Back to commands**, **Topic**, **Kanban**, and **Settings**, placing the saved default preset first and preselected. |
-| Run **Topic** | Classifies all current-window tabs into concise inferred topic groups and applies native Chrome tab groups. |
-| Run **Kanban** | Classifies all current-window tabs into built-in `To Do`, `In Progress`, and `Done` native Chrome tab groups, omitting empty states. |
-| Close palette during classification | Cancels the in-flight prompt or download before native tab groups are modified and clears the status message. |
+| Select a provider mode (**Chrome Built-in AI**, **OpenRouter Jev**, or **OpenAI-Compatible**) | Updates the active provider card and reveals the matching configuration fields (no remote fields in Chrome Local mode). |
+| Edit endpoint / Base URL, Model ID, API key, Smart Close threshold, or Topic labels | Validates endpoint scheme (`https://` or `http://localhost` / `http://127.0.0.1`), clamps threshold to `0.50–0.95`, and previews parsed topic labels as chips live. |
+| Click the icon-only visibility toggle on the API key field | Toggles between masked password input and plaintext visibility (`aria-label` and `title` updated accordingly). |
+| Click **Test connection** | Sends a lightweight probe from the background service worker and displays connection status, model name, and latency (or the exact error) in the status line. |
+| Click **Save** | Persists settings to `chrome.storage.local` (`pal-ai-provider-settings`), synchronizes peer tabs, and routes subsequent Group Tabs and Smart Close runs through the chosen provider. |
+| Click **Reset to local AI** | Restores `chrome-local` defaults and clears saved BYOK credentials. |
+| Click icon-only Back button or press `Escape` | Returns to the home command list. |
 
 ### States
 
 | State | Expected Behavior |
 | --- | --- |
-| Checking | Reports checking tabs, on-device AI availability, or background fallback availability. |
-| Downloading | Displays model download progress (`0%` to `100%`) when the local model is `downloadable` or `downloading`. |
-| Grouping / Applying | Disables preset commands while a run is active and reports progress until native groups finish applying. |
-| Success | Reports exact tab count, group count, and unpinned pinned-tab count; reuses matching existing group titles idempotently on repeated runs. |
-| Page-blocked fallback | When the page context fails or blocks `LanguageModel` via Permissions Policy, automatically falls back to the background service worker only if the background model is already `available`. |
-| Unavailable / Error | Reports a clear error before mutating any tabs when the device lacks on-device AI, prompt size exceeds the context window, the plan is invalid, or tabs changed during classification. |
+| Default | **Chrome Built-in AI (Local)** selected; zero network requests made. |
+| Testing / Saving | Disables conflicting actions and shows inline progress until the check or storage write resolves. |
+| Invalid URL or missing API key | Shows a clear inline validation error without overwriting existing saved settings. |
+
+### Out of Scope
+
+- Requesting wildcard `<all_urls>` `host_permissions` in `manifest.json` (requests execute from the service worker against CORS-enabled endpoints).
+- Syncing secret API keys via `chrome.storage.sync`.
+
+### Acceptance Checks
+
+- [ ] Switching to **OpenRouter Jev**, saving an API key/model/threshold, and reloading the page restores all fields from `chrome.storage.local`.
+- [ ] Clicking **Reset to local AI** returns the active provider to `chrome-local` and persists across reloads.
+- [ ] API keys are never exposed to the host webpage DOM or page scripts.
+
+## Feature: Group Tabs
+
+### Purpose
+
+Classify all open tabs in the current browser window into native Chrome tab groups using on-device AI or the configured BYOK provider.
+
+### Entry Points
+
+- Enable **Group Tabs** in **Manage Extensions**; **Topic**, **Kanban**, and **Preset Settings** appear directly on the home command list (with the default preset ordered first and marked `Default`).
+
+### User Actions
+
+| Action | Expected Behavior |
+| --- | --- |
+| Run **Topic** | Classifies all current-window tabs (using domain, title, and tab activity state signals with compact 1-based IDs) into concise topic groups and applies native Chrome tab groups. |
+| Run **Kanban** | Classifies all current-window tabs into built-in `To Do`, `In Progress`, and `Done` native Chrome tab groups, omitting empty states. |
+| Close palette during classification | Keeps grouping running in the background and shows a Sonner loading toast with phase progress and a **Cancel** button; clicking **Cancel** aborts before native mutations. |
+
+### States
+
+| State | Expected Behavior |
+| --- | --- |
+| Checking / Preparing | Reports checking tabs, preparing on-device AI (`Preparing on-device AI…` when `available` or progress reaches `100%`), or connecting to the configured BYOK provider. |
+| Downloading | Displays model download progress (`0%` to `99%`) only when Chrome's local model is genuinely `downloadable` or `downloading`. |
+| Grouping / Applying | Disables Group Tabs preset commands while a run is active and reports progress in both the status bar and Sonner toast. |
+| Partial model recovery | Deduplicates repeated tab IDs, drops out-of-range IDs, and rescues any omitted tabs into `Other` (`其他`) for Topic mode or `To Do` for Kanban mode while still rejecting completely empty or invalid plans. |
+| Success | Reports exact tab count, group count, and unpinned pinned-tab count via status bar and Sonner toast; reuses matching existing group titles idempotently on repeated runs. |
+| Page-blocked fallback (local AI) | When the page context fails or blocks `LanguageModel` via Permissions Policy, automatically falls back to the background service worker only if the background model is already `available`. |
+| Unavailable / Error | Reports a clear error before mutating any tabs when AI is unavailable, prompt size exceeds the context window, the plan is invalid, or tabs changed during classification. |
 
 ### Out of Scope
 
@@ -137,18 +180,18 @@ Classify all open tabs in the current browser window into native Chrome tab grou
 
 - [ ] Both **Topic** and **Kanban** group all tabs in the current window into native Chrome tab groups and report accurate counts.
 - [ ] Re-running with the same plan reuses existing native groups without duplicating titles or changing membership.
-- [ ] Closing the palette during a delayed model run cancels execution and leaves native groups unchanged.
-- [ ] When on-device AI is unavailable, an error is reported and native groups remain unchanged.
+- [ ] Closing the palette during a delayed model run keeps progress visible in a Sonner toast and clicking **Cancel** aborts before native groups change.
+- [ ] When AI is unavailable, an error is reported and native groups remain unchanged.
 
-## Feature: Group Tabs Settings
+## Feature: Group Tabs Preset Settings
 
 ### Purpose
 
-Let users configure which Group Tabs preset is preselected by default without leaving the command palette.
+Let users configure which Group Tabs preset is ordered first and marked default without leaving the command palette.
 
 ### Entry Points
 
-- Open **Group Tabs** and select **Settings** (`设置`).
+- Enable **Group Tabs** and select **Preset Settings** (`预设设置`) directly from the home command list.
 
 ### User Actions
 
@@ -156,7 +199,7 @@ Let users configure which Group Tabs preset is preselected by default without le
 | --- | --- |
 | Select **Topic** or **Kanban** radio option | Immediately saves the choice (`Saving…` -> `<Preset> will be used for new runs`), marks the active card with a `Default` badge, and synchronizes across open tabs. |
 | Click **Restore default** | Resets the default preset to **Topic**; disabled when **Topic** is already active. |
-| Click icon-only Back button | Returns to the **Group Tabs** command list with the saved default preset preselected. |
+| Click icon-only Back button or press `Escape` | Returns to the home command list with the saved default preset ordered first. |
 
 ### States
 
@@ -169,19 +212,19 @@ Let users configure which Group Tabs preset is preselected by default without le
 
 ### Out of Scope
 
-- Making fixed behaviors (pinned tab handling, close cancellation, background fallback policy) configurable.
+- Making fixed behaviors (pinned tab handling, background toast cancellation, background fallback policy) configurable.
 
 ### Acceptance Checks
 
-- [ ] Selecting **Kanban** persists across page reloads and preselects **Kanban** when opening **Group Tabs**.
-- [ ] Clicking **Restore default** reverts to **Topic**, updates storage, and preselects **Topic** after reload.
+- [ ] Selecting **Kanban** persists across page reloads and orders **Kanban** first with the `Default` badge on the home list.
+- [ ] Clicking **Restore default** reverts to **Topic**, updates storage, and restores **Topic** as default after reload.
 - [ ] The footer sits flush with the bottom edge of the dialog and stays reachable by scrolling.
 
 ## Feature: Tab Resources
 
 ### Purpose
 
-Give users an in-palette view of current-window tab resource consumption with accurate process-level accounting.
+Give users an in-palette view of current-window tab activity states on Chrome Stable, enriched with deduplicated process-level resource metrics whenever `chrome.processes` is available.
 
 ### Entry Points
 
@@ -191,10 +234,10 @@ Give users an in-palette view of current-window tab resource consumption with ac
 
 | Action | Expected Behavior |
 | --- | --- |
-| Open **Tab Resources** | Fetches current-window tabs and Chrome process metrics, renders a 4-metric deduplicated summary (`Private memory`, `JavaScript`, `CPU`, `Network`), and lists per-tab rows. |
-| Type in the top filter box | Filters tab rows live by tab title, URL, or process ID. |
-| Click icon-only **Refresh** button | Re-collects metrics while keeping existing rows visible (`aria-busy="true"`, button disabled during refresh) and updates the footer timestamp. |
-| Click icon-only **Back** button | Cancels any pending resource request and returns to the home command list. |
+| Open **Tab Resources** | Fetches current-window tabs (`active`, `pinned`, `audible`, `discarded`, `frozen`, `lastAccessed`) and optional process metrics, renders a summary row, and lists per-tab rows with state pills and last-accessed timestamps. |
+| Type in the top filter box | Filters tab rows live by tab title, URL, state, or process ID. |
+| Click icon-only **Refresh** button | Re-collects tab states and available metrics while keeping existing rows visible (`aria-busy="true"`, button disabled during refresh) and updates the footer timestamp. |
+| Click icon-only **Back** button or press `Escape` | Cancels any pending resource request and returns to the home command list. |
 
 ### States
 
@@ -202,20 +245,23 @@ Give users an in-palette view of current-window tab resource consumption with ac
 | --- | --- |
 | Loading (initial) | Disables the filter input and Refresh button, shows `Collecting tab resources…` (`正在收集标签页资源…`). |
 | Refreshing | Keeps previous rows visible while showing `Refreshing…` (`正在刷新…`) in the footer and button label. |
-| Shared renderer process | Highlights shared PIDs (`Shared PID <n>` / `共享 PID <n>`) per tab and counts each process only once in the summary cards. |
+| Chrome Stable (tabs-only mode) | Shows live tab state summary (total, active, sleeping/discarded, audible) and per-tab state pills + `lastAccessed` without errors or Dev-channel manifest warnings, with a subtle notice that process metrics require Chrome Dev/Canary. |
+| Process metrics available | Shows deduplicated 4-metric summary (`Private memory`, `JavaScript`, `CPU`, `Network`) and highlights shared renderer PIDs (`Shared PID <n>` / `共享 PID <n>`). |
 | Empty (window or filter) | Displays distinct empty messages for no tabs in the window vs. no matches for the active filter. |
-| Error / API unavailable | Shows an alert banner inside the panel (e.g., when `chrome.processes` is unavailable) while keeping Back and Refresh controls usable. |
+| Error | Shows an alert banner inside the panel while keeping Back and Refresh controls usable. |
 
 ### Out of Scope
 
-- Killing or discarding tabs directly from the resource view.
+- Killing or discarding tabs directly from the resource view (use **Tab Actions**).
+- Requesting Chrome Dev-only `processes` permission in `manifest.json`.
 - Continuous background polling while the resource view is closed.
 
 ### Acceptance Checks
 
 - [ ] The search input is the first element in the view, and the search icon aligns vertically with the input text.
+- [ ] On Chrome Stable (without `chrome.processes`), Tab Resources renders live tab states and last-accessed times with zero extension errors.
 - [ ] Filtering updates visible rows and shows the no-match state when nothing matches; clearing restores rows.
-- [ ] Shared-process tabs are labeled as shared and are not double-counted in summary totals.
+- [ ] When process metrics are present, shared-process tabs are labeled as shared and are not double-counted in summary totals.
 - [ ] At `320x667` and `2560x800` with `200%` text, controls do not overlap, text does not overflow horizontally, and the footer stays flush and reachable.
 
 ## Feature: Window Management
@@ -226,7 +272,7 @@ Let users detach one or more live webpages into side mini windows so they can br
 
 ### Entry Points
 
-- Enable **Window Management** (`窗口管理`) in **Manage Extensions**, return to the home view, and select **Window Management**.
+- Enable **Window Management** (`窗口管理`) in **Manage Extensions**; **Pop Out Current Tab**, **Dock Back to Main Window**, and **Dock All Mini Windows** appear directly on the home command list.
 
 ### User Actions
 
@@ -266,7 +312,7 @@ Combine instant deterministic tab cleanup operations with a safe, preview-first 
 
 ### Entry Points
 
-- Enable **Tab Actions** (`标签页操作`) in **Manage Extensions**, return to the home view, and select **Tab Actions**.
+- Enable **Tab Actions** (`标签页操作`) in **Manage Extensions**; all deterministic commands and **Smart Close Tabs (AI)** appear directly on the home command list.
 
 ### User Actions
 
@@ -274,9 +320,9 @@ Combine instant deterministic tab cleanup operations with a safe, preview-first 
 | --- | --- |
 | Run **Close Current Tab** / **Close Other Tabs** / **Close Tabs to Right** / **Close Duplicate Tabs** | Executes immediately via Chrome's tabs API (batch actions skip pinned tabs; duplicate closing preserves active/pinned copies) and reports the result in the status bar and a Sonner toast. |
 | Run **Discard Inactive Tabs** | Discards inactive, unpinned, non-audible tabs to free memory without closing them, reporting the discarded count. |
-| Open **Smart Close Tabs (AI)** and analyze an intent or preset | Runs local `LanguageModel` analysis (with background fallback when policy-blocked) while displaying a Sonner loading toast. Users can press `Escape` to keep browsing while analysis continues. |
-| Click **Review** on the ready Sonner toast | Reopens the palette directly to the Smart Close candidate checklist with AI reasons preserved. Nothing closes automatically. |
-| Toggle checkboxes and click **Close N selected** | Closes only checked, still-open, non-pinned, non-active tabs and confirms with a Sonner success toast. |
+| Open **Smart Close Tabs (AI)** and analyze an intent or preset (`Cmd/Ctrl+Enter` or click **Analyze**) | Runs analysis via the active AI provider (Chrome Local AI, OpenRouter Jev `noul` probability scoring, or OpenAI-compatible BYOK) while displaying a Sonner loading toast. Users can press `Escape` to keep browsing while analysis continues. |
+| Click **Review** on the ready Sonner toast | Reopens the palette directly to the Smart Close candidate checklist with AI reasons (or match probabilities) preserved. Nothing closes automatically. |
+| Toggle checkboxes and click **Close N selected** (or `Cmd/Ctrl+Enter`) | Closes only checked, still-open, non-pinned, non-active tabs and confirms with a Sonner success toast. |
 
 ### States
 
