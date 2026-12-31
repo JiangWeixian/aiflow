@@ -1,14 +1,17 @@
 import type { GroupingPreset } from './group-tabs/types'
+import type { ReadAssistExtensionActions } from './read-assist'
 import type { DeterministicTabAction } from './tab-actions/types'
 import type { ExtensionDefinition } from './types'
 
 import { createGroupTabsExtension, GROUP_TABS_EXTENSION_ID } from './group-tabs'
 import { createHelloWorldExtension, HELLO_WORLD_EXTENSION_ID } from './hello-world'
+import { createReadAssistExtension, READ_ASSIST_EXTENSION_ID } from './read-assist'
 import { createTabActionsExtension, TAB_ACTIONS_EXTENSION_ID } from './tab-actions'
 import { createTabResourcesExtension, TAB_RESOURCES_EXTENSION_ID } from './tab-resources'
 import { createWindowManagementExtension, WINDOW_MANAGEMENT_EXTENSION_ID } from './window-management'
 
 export {
+  READ_ASSIST_EXTENSION_ID,
   TAB_ACTIONS_EXTENSION_ID,
   TAB_RESOURCES_EXTENSION_ID,
   WINDOW_MANAGEMENT_EXTENSION_ID,
@@ -22,11 +25,13 @@ export type BusinessExtensionId
     | typeof TAB_RESOURCES_EXTENSION_ID
     | typeof WINDOW_MANAGEMENT_EXTENSION_ID
     | typeof TAB_ACTIONS_EXTENSION_ID
+    | typeof READ_ASSIST_EXTENSION_ID
 export type OnDemandExtensionId
   = | typeof GROUP_TABS_EXTENSION_ID
     | typeof TAB_RESOURCES_EXTENSION_ID
     | typeof WINDOW_MANAGEMENT_EXTENSION_ID
     | typeof TAB_ACTIONS_EXTENSION_ID
+    | typeof READ_ASSIST_EXTENSION_ID
 
 export interface ExtensionActions {
   onHello: () => void
@@ -39,6 +44,17 @@ export interface ExtensionActions {
   runTabAction: (action: DeterministicTabAction) => void
   openSmartClose: () => void
   openSwitchTab?: () => void
+  readAssist?: ReadAssistExtensionActions
+}
+
+const noop = () => undefined
+
+const noopReadAssistActions: ReadAssistExtensionActions = {
+  copyPageAsMarkdown: noop,
+  copySelectionAsMarkdownQuote: noop,
+  openTranslateSelection: noop,
+  openSummarizePage: noop,
+  openSummarizeSelection: noop,
 }
 
 const ON_DEMAND_EXTENSION_IDS = new Set<string>([
@@ -46,6 +62,7 @@ const ON_DEMAND_EXTENSION_IDS = new Set<string>([
   TAB_RESOURCES_EXTENSION_ID,
   WINDOW_MANAGEMENT_EXTENSION_ID,
   TAB_ACTIONS_EXTENSION_ID,
+  READ_ASSIST_EXTENSION_ID,
 ])
 
 export function createExtensionDefinitions(
@@ -63,8 +80,9 @@ export function createExtensionDefinitions(
     [TAB_ACTIONS_EXTENSION_ID]: createTabActionsExtension({
       runDeterministicAction: actions.runTabAction,
       openSmartClose: actions.openSmartClose,
-      openSwitchTab: actions.openSwitchTab ?? (() => undefined),
+      openSwitchTab: actions.openSwitchTab ?? noop,
     }),
+    [READ_ASSIST_EXTENSION_ID]: createReadAssistExtension(actions.readAssist ?? noopReadAssistActions),
   }
 }
 

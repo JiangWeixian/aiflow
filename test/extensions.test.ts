@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from 'vitest'
 import {
   createExtensionDefinitions,
   parseEnabledExtensionIds,
+  READ_ASSIST_EXTENSION_ID,
   TAB_ACTIONS_EXTENSION_ID,
   TAB_RESOURCES_EXTENSION_ID,
   WINDOW_MANAGEMENT_EXTENSION_ID,
@@ -33,6 +34,13 @@ function createActions() {
     dockAllMiniWindows: vi.fn(),
     runTabAction: vi.fn(),
     openSmartClose: vi.fn(),
+    readAssist: {
+      copyPageAsMarkdown: vi.fn(),
+      copySelectionAsMarkdownQuote: vi.fn(),
+      openTranslateSelection: vi.fn(),
+      openSummarizePage: vi.fn(),
+      openSummarizeSelection: vi.fn(),
+    },
   }
 }
 
@@ -72,19 +80,25 @@ function createExtraOnDemandExtension(id = 'extra-extension', title = 'Extra Ext
 }
 
 describe('extension registry', () => {
-  it('registers the Hello World built-in and Group Tabs, Tab Resources, Window Management, and Tab Actions on-demand business extensions', () => {
+  it('registers the Hello World built-in and Group Tabs, Tab Resources, Window Management, Tab Actions, and Read Assist on-demand business extensions', () => {
     const definitions = createExtensionDefinitions(createActions())
 
     expect(TAB_RESOURCES_EXTENSION_ID).toBe('tab-resources')
     expect(WINDOW_MANAGEMENT_EXTENSION_ID).toBe('window-management')
     expect(TAB_ACTIONS_EXTENSION_ID).toBe('tab-actions')
+    expect(READ_ASSIST_EXTENSION_ID).toBe('read-assist')
     expect(Object.keys(definitions)).toEqual([
       'hello-world',
       'group-tabs',
       'tab-resources',
       'window-management',
       'tab-actions',
+      'read-assist',
     ])
+    expect(definitions['read-assist'].source).toBe('on-demand')
+    expect(definitions['read-assist'].title).toBe('Read Assist')
+    expect(definitions['read-assist'].keywords).toEqual(['Read Assist', '阅读助手'])
+    expect('run' in definitions['read-assist']).toBe(false)
     expect(definitions['hello-world'].source).toBe('built-in')
     expect(definitions['group-tabs'].source).toBe('on-demand')
     expect(definitions['tab-resources'].source).toBe('on-demand')
@@ -212,18 +226,46 @@ describe('extension registry', () => {
     expect(actions.openSmartClose).toHaveBeenCalledOnce()
     expect(actions.runTabAction).toHaveBeenCalledWith('copy-url')
     expect(actions.runTabAction).toHaveBeenCalledWith('close-duplicates')
+
+    const readAssistCommand = await definitions['read-assist'].load()
+    expect(readAssistCommand.kind).toBe('group')
+    if (readAssistCommand.kind !== 'group')
+      throw new Error('Expected command group')
+    expect(readAssistCommand.id).toBe('read-assist')
+    expect(readAssistCommand.keywords).toEqual(['Read Assist', '阅读助手'])
+    expect(readAssistCommand.commands.map(command => [command.id, command.title, command.category])).toEqual([
+      ['read-assist:copy-page-markdown', 'Copy Page as Markdown', 'command'],
+      ['read-assist:copy-selection-quote', 'Copy Selection as Markdown Quote', 'command'],
+      ['read-assist:translate-selection', 'Translate Selection', 'view'],
+      ['read-assist:summarize-page', 'Summarize Page', 'view'],
+      ['read-assist:summarize-selection', 'Summarize Selection', 'view'],
+    ])
+    for (const command of readAssistCommand.commands) {
+      const otherTitles = readAssistCommand.commands
+        .filter(other => other !== command)
+        .map(other => other.title)
+      expect(command.keywords?.some(keyword => otherTitles.includes(keyword))).toBe(false)
+      command.run()
+    }
+    expect(actions.readAssist.copyPageAsMarkdown).toHaveBeenCalledOnce()
+    expect(actions.readAssist.copySelectionAsMarkdownQuote).toHaveBeenCalledOnce()
+    expect(actions.readAssist.openTranslateSelection).toHaveBeenCalledOnce()
+    expect(actions.readAssist.openSummarizePage).toHaveBeenCalledOnce()
+    expect(actions.readAssist.openSummarizeSelection).toHaveBeenCalledOnce()
   })
 
-  it('accepts group-tabs, tab-resources, window-management, and tab-actions as persisted extension IDs and ignores legacy kanban-preset', () => {
+  it('accepts group-tabs, tab-resources, window-management, tab-actions, and read-assist as persisted extension IDs and ignores legacy kanban-preset', () => {
     expect(parseEnabledExtensionIds([
       'group-tabs',
       'tab-resources',
       'window-management',
       'tab-actions',
+      'read-assist',
       'group-tabs',
       'tab-resources',
       'window-management',
       'tab-actions',
+      'read-assist',
       'kanban-preset',
       'hello-world',
       'unknown',
@@ -232,6 +274,7 @@ describe('extension registry', () => {
       'tab-resources',
       'window-management',
       'tab-actions',
+      'read-assist',
     ])
     expect(parseEnabledExtensionIds(['kanban-preset'])).toEqual([])
     expect(parseEnabledExtensionIds('group-tabs')).toEqual([])

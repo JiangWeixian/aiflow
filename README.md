@@ -5,12 +5,12 @@
 [![pnpm](https://img.shields.io/badge/pnpm-12.31.0-f69220?style=flat-square&logo=pnpm)](package.json)
 [![Chrome MV3](https://img.shields.io/badge/manifest-V3-4285f4?style=flat-square&logo=googlechrome)](src/manifest.ts)
 
-pal is a Manifest V3 Chrome extension that injects a keyboard-driven command palette into HTTP and HTTPS pages for AI tab grouping, tab cleanup, tab state/resource inspection, side mini-window management, and optional BYOK AI providers.
+pal is a Manifest V3 Chrome extension that injects a keyboard-driven command palette into HTTP and HTTPS pages for AI tab grouping, tab cleanup, tab state/resource inspection, side mini-window management, in-palette reading assistance, and optional BYOK AI providers.
 
 ## Requirements
 
 - Chrome or Chromium with Manifest V3 support.
-  - On-device AI uses Chrome's built-in `LanguageModel` API by default, or any configured BYOK provider (**Google AI Studio Gemini Decisions**, **OpenRouter Jev Decisions**, or **OpenAI-compatible**).
+  - On-device AI uses Chrome's built-in `LanguageModel` API by default (and Chrome 138+ desktop `LanguageDetector`, `Translator`, and `Summarizer` APIs for **Read Assist**), or any configured BYOK provider (**Google AI Studio Gemini Decisions**, **OpenRouter Jev Decisions**, or **OpenAI-compatible**).
   - **Tab Resources** works on Chrome Stable using `chrome.tabs` activity signals (`active`, `pinned`, `audible`, `discarded`, `frozen`, `lastAccessed`) and enriches with process metrics automatically when `chrome.processes` is available.
 - Node.js `>=22.22.1` (from `package.json`).
 - Corepack with `pnpm@12.31.0` (from `package.json`).
@@ -48,14 +48,15 @@ pal is a Manifest V3 Chrome extension that injects a keyboard-driven command pal
 
 ### On-demand extensions
 
-Built-in commands load automatically. **Group Tabs**, **Tab Resources**, **Window Management**, and **Tab Actions** remain hidden until enabled in **Manage Extensions**; once enabled, their commands appear directly on the home list with extension attribution.
+Built-in commands load automatically. **Group Tabs**, **Tab Resources**, **Window Management**, **Tab Actions**, and **Read Assist** remain hidden until enabled in **Manage Extensions**; once enabled, their commands appear directly on the home list with extension attribution.
 
-1. Select **Manage Extensions**, then enable **Group Tabs**, **Tab Resources**, **Window Management**, or **Tab Actions**.
+1. Select **Manage Extensions**, then enable **Group Tabs**, **Tab Resources**, **Window Management**, **Tab Actions**, or **Read Assist**.
 2. Press `Escape` or select **Back to commands** to return to the home list.
 3. Run **Group Tabs by Topic** (inferred topic groups), **Group Tabs by Kanban** (`To Do`, `In Progress`, `Done`), or **Group Tabs Preset Settings** from **Group Tabs**. Grouping keeps running in the background with a cancellable Sonner progress toast if you close the palette.
 4. Open **Tab Resources** to inspect live tab states (`active`, `pinned`, `audible`, `discarded`, `frozen`, `lastAccessed`) plus optional process metrics when available, filter by title/URL/PID, and refresh on demand.
 5. Run **Pop Out Current Tab**, **Dock Back to Main Window**, or **Dock All Mini Windows** from **Window Management** to manage unlimited side mini windows without reloading tabs.
 6. Run **Switch Tab** (fuzzy + Pinyin jump across all open tabs), deterministic Arc-style **Tab Actions** (copy URL / Markdown / all tabs as Markdown, switch to last active tab, pin/mute/mute-others/duplicate/hard-reload, collapse or ungroup all tab groups, go to audible tab, open in Incognito, move to new window, toggle fullscreen, go to site root/parent path, close current/other/right/duplicate tabs, discard inactive tabs), or **Smart Close Tabs (AI)** for dry-run preview and background Sonner toast notifications.
+7. Run **Read Assist** commands to copy the current article as clean Markdown (**Copy Page as Markdown**), copy selected text with a `#:~:text=` deep link (**Copy Selection as Markdown Quote**), or translate selections and summarize pages/selections strictly inside `#pal` using Chrome 138+ Built-in AI (with explicit user opt-in BYOK fallback when local AI is unavailable).
 
 ### Localization
 
@@ -67,7 +68,7 @@ Persistent extension settings live in `chrome.storage.local` and synchronize acr
 
 | Option | Type | Default | Example | Description |
 | --- | --- | --- | --- | --- |
-| `pal-enabled-extensions` | `('group-tabs' \| 'tab-resources' \| 'window-management' \| 'tab-actions')[]` | `[]` | `["group-tabs", "tab-actions"]` | Enabled on-demand extension IDs parsed by `parseEnabledExtensionIds` in `src/features/extensions/registry.ts`. |
+| `pal-enabled-extensions` | `('group-tabs' \| 'tab-resources' \| 'window-management' \| 'tab-actions' \| 'read-assist')[]` | `[]` | `["group-tabs", "read-assist"]` | Enabled on-demand extension IDs parsed by `parseEnabledExtensionIds` in `src/features/extensions/registry.ts`. |
 | `pal-pinned-commands` | `string[]` | `[]` | `["group-tabs:topics", "tab-actions:copy-url"]` | Ordered pinned command IDs rendered in the top **Pinned** section parsed by `parsePinnedCommandIds` in `src/features/pinned-commands/store.ts`. |
 | `pal-group-tabs-settings` | `{ defaultPreset: 'topics' \| 'kanban' }` | `{ defaultPreset: 'topics' }` | `{ "defaultPreset": "kanban" }` | Default Group Tabs preset parsed by `parseDefaultPreset` in `src/features/extensions/group-tabs/settings-store.ts`. |
 | `pal-ai-provider-settings` | `AiProviderSettings` | `{ provider: 'chrome-local', jev: { endpoint: 'https://openrouter.ai/api/alpha/decisions', model: 'typesafe/jev-1.16', apiKey: '', topicLabels: <locale default>, smartCloseThreshold: 0.65 }, openai: { baseUrl: 'https://openrouter.ai/api/v1', model: 'google/gemini-2.5-flash', apiKey: '' } }` | `{ "provider": "jev-decisions", "jev": { "model": "typesafe/jev-1.16" } }` | Active AI provider and BYOK configuration parsed by `parseAiProviderSettings` in `src/features/ai-provider/types.ts`. |

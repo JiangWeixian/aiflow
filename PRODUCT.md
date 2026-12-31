@@ -18,6 +18,7 @@ The intended outcome is fast, predictable command execution that defaults to on-
   - Inspect tab activity states (and process metrics when exposed by Chrome) without leaving the current page.
   - Pop any live tab out into a side mini window so users can browse other pages side by side and dock it back when done.
   - Clean up redundant, inactive, or intent-matched tabs with deterministic actions and preview-first AI smart close.
+  - Extract clean page Markdown or text-fragment selection quotes, and translate or summarize reading content strictly inside `#pal`.
 
 ## Experience Principles
 
@@ -40,11 +41,12 @@ Scope reflects current repository commitments and intentional boundaries. Candid
 | Included | Tab state & resource inspection (`Tab Resources`) | Works on Chrome Stable with live `chrome.tabs` activity signals (`active`, `pinned`, `audible`, `discarded`, `frozen`, `lastAccessed`) and optional deduplicated `chrome.processes` metrics without Dev-channel permission warnings. | `src/features/extensions/tab-resources/`, `src/background/tab-resources.ts` |
 | Included | Window management (`Window Management`: side mini windows + dock back) | Lets users keep one or more live webpages visible beside their main browser window without iframe or CSP restrictions, then restore them cleanly. | `src/features/extensions/window-management/`, `src/background/window-management.ts` |
 | Included | Tab actions and AI smart close (`Tab Actions` + Sonner toast notifications) | Combines instant deterministic tab cleanup commands with a preview-before-close AI selector (local or BYOK) that notifies via in-page Sonner toasts when background analysis finishes. | `src/features/extensions/tab-actions/`, `src/background/tab-actions.ts` |
+| Included | In-palette reading assistance (`Read Assist`) | Extracts clean article Markdown and `#:~:text=` selection quotes deterministically, and runs Chrome 138+ `Translator`/`LanguageDetector`/`Summarizer` strictly inside `#pal` (with explicit opt-in BYOK fallback) without touching host-page DOM or adding manifest permissions. | `src/features/extensions/read-assist/`, `src/background/ai-provider.ts` |
 | Included | Automatic `en` and `zh-CN` localization with bilingual command search | Matches Chrome's UI language natively while letting Chinese users search commands by either Chinese titles or English keywords. | `src/i18n/`, `scripts/prepare.ts` |
 | Excluded | Extension toolbar popup (`action`) or standalone `options_ui` page | Keeping all interaction inside the palette preserves one entry point and avoids fragmented extension UI. | `test/manifest.test.ts` asserts `action`, `options_ui`, and `host_permissions` remain absent |
 | Excluded | Separate Kanban board web page or custom Kanban column presets | Native Chrome tab groups are the output surface; maintaining a separate Kanban app expands scope beyond a lightweight command launcher. | `src/features/extensions/group-tabs/types.ts`, `README.md` |
 | Excluded | pal-hosted cloud AI backend, user accounts, or telemetry | Users either run locally via Chrome Built-in AI or bring their own API key directly to their chosen endpoint; pal operates no server. | `src/background/ai-provider.ts`, `src/manifest.ts` |
-| Deferred / Open | Additional Chrome Built-in AI extensions (e.g., bilingual webpage translation via `Translator` + `LanguageDetector`, page summarization via `Summarizer`) | Fits the on-demand extension model and local-AI strategy, but scope, DOM isolation rules, and UX triggers need design before committing. | Discussed as candidate extensions; no implementation in repository |
+| Deferred / Open | Inline host-page bilingual translation | Unlike in-palette `Read Assist`, inline bilingual translation injects nodes into host DOM trees and needs an explicit reconciliation and cleanup contract before committing. | Discussed as candidate extension; out of scope for `#pal`-only UI |
 | Deferred / Open | Manual in-palette language switcher | Automatic Chrome UI locale detection covers standard setups; overriding browser locale inside the palette is not yet requested. | `src/i18n/index.ts` supports runtime override, no UI trigger exists |
 
 ## Structure and Key Flows
@@ -96,7 +98,7 @@ Scope reflects current repository commitments and intentional boundaries. Candid
 
 ## Open Questions
 
-- **Next on-demand extension priority:** Should the next extension target webpage bilingual translation (Chrome `Translator` + `LanguageDetector`), page summarization (`Summarizer`), or another workflow?
-- **Host-page DOM policy for future extensions:** Current extensions never mutate host-page content outside `#pal`. Adding a feature like immersive webpage translation would introduce controlled host-page DOM injection and needs an explicit isolation and cleanup contract.
+- **Next on-demand extension priority:** See [docs/notes/directions.md](docs/notes/directions.md) for active unscheduled candidates (`Sessions`, `Tab Group Navigator`, `Quicklinks`, `Page Navigator`, `Undo / Tab Time Machine`, and `Snooze`).
+- **Host-page DOM policy for future extensions:** Current extensions (including `Read Assist`) never mutate host-page content outside `#pal`. Adding a feature like inline bilingual webpage translation would introduce controlled host-page DOM injection and needs an explicit isolation and cleanup contract.
 - **Browser support target (unknown):** Chrome Stable desktop is the primary verified target (with optional `LanguageModel` on-device AI or BYOK HTTPS/localhost providers); Firefox and mobile support are unverified and currently outside tested targets.
 - **Manual locale override (open):** Whether users need an explicit language toggle inside the palette instead of following Chrome's UI language.

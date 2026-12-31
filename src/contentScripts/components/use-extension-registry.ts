@@ -1,5 +1,6 @@
 import type { Storage } from 'webextension-polyfill'
 import type { GroupingPreset } from '../../features/extensions/group-tabs/types'
+import type { ReadAssistExtensionActions } from '../../features/extensions/read-assist'
 import type { ExtensionStorage, ExtensionStoreState } from '../../features/extensions/store'
 
 import type { DeterministicTabAction } from '../../features/extensions/tab-actions/types'
@@ -31,6 +32,7 @@ export function useExtensionRegistry(
   runTabAction: (action: DeterministicTabAction) => void,
   openSmartClose: () => void,
   openSwitchTab: () => void,
+  readAssist: ReadAssistExtensionActions,
 ) {
   const definitions = useMemo(
     () => createExtensionDefinitions({
@@ -44,6 +46,7 @@ export function useExtensionRegistry(
       runTabAction,
       openSmartClose,
       openSwitchTab,
+      readAssist,
     }),
     [
       onHello,
@@ -56,6 +59,7 @@ export function useExtensionRegistry(
       runTabAction,
       openSmartClose,
       openSwitchTab,
+      readAssist,
     ],
   )
   const store = useMemo(

@@ -633,6 +633,217 @@ async function verifyExtensionLifecycle(page: Page, host: Locator, shortcut: str
   await aiPanel.getByRole('button', { name: 'Back to commands', exact: true }).click()
   await option(/^AI Settings/).waitFor({ state: 'visible' })
   console.log('PASS AI Settings persists Jev BYOK config in storage.local and resets cleanly to local AI')
+
+  await verifyReadAssist(page, host, shortcut, worker)
+}
+
+const READ_ASSIST_SMOKE_TITLE = 'Read Assist Smoke Article'
+const READ_ASSIST_SMOKE_HTML = `<!doctype html><html><head><title>${READ_ASSIST_SMOKE_TITLE}</title></head><body>
+<nav>Sidebar nav link list</nav>
+<article>
+<h1>${READ_ASSIST_SMOKE_TITLE}</h1>
+<p id="quote-target">Deterministic extraction keeps headings, lists, and code blocks intact for clean copying.</p>
+<h2>Install</h2>
+<ul><li>Fast</li><li>Private</li></ul>
+<pre><code class="language-ts">const pal = 'ready'</code></pre>
+<table><tr><th>Key</th><th>Action</th></tr><tr><td>Enter</td><td>Copy</td></tr></table>
+</article>
+<footer>Footer legal text</footer>
+</body></html>`
+
+async function verifyReadAssist(page: Page, host: Locator, shortcut: string, worker: Worker) {
+  const dialog = host.getByRole('dialog')
+  const input = dialog.locator('input')
+  const option = (name: RegExp) => dialog.getByRole('option', { name })
+  const resultStatus = dialog.getByRole('status', { name: 'Command result' })
+  const select = async (name: string) => {
+    await input.fill(name)
+    await input.press('Enter')
+  }
+  const readClipboard = async () => page.evaluate(async () => navigator.clipboard.readText())
+
+  await input.fill('Manage Extensions')
+  await input.press('Enter')
+  await option(/^Read Assist Not enabled/).waitFor({ state: 'visible' })
+  await select('Read Assist')
+  await option(/^Read Assist Enabled/).waitFor({ state: 'visible' })
+  assert.deepEqual(
+    await readEnabledExtensionIds(worker),
+    [
+      'group-tabs',
+      'tab-resources',
+      'window-management',
+      'tab-actions',
+      'read-assist',
+    ],
+  )
+
+  const articleUrl = new URL('/read-assist', page.url()).href
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin: new URL(articleUrl).origin })
+  await page.goto(articleUrl)
+  await host.waitFor({ state: 'attached' })
+  const readArticleHtml = async () => page.evaluate(() => document.querySelector('article')?.outerHTML ?? '')
+
+  await page.keyboard.press(shortcut)
+  await dialog.waitFor({ state: 'visible' })
+  // Captured while the modal is open so Radix's aria-hidden marks appear on both sides.
+  const articleHtmlBefore = await readArticleHtml()
+  await option(/^Copy Page as Markdown/).waitFor({ state: 'visible' })
+  await option(/^Summarize Page/).waitFor({ state: 'visible' })
+  await input.fill('Translate')
+  assert.deepEqual(
+    (await dialog.getByRole('option').evaluateAll(items => items.map(item => item.getAttribute('data-command-id'))))
+      .filter(id => id?.startsWith('read-assist:')),
+    ['read-assist:translate-selection'],
+    'Extension-level keywords must not make every Read Assist command match a single command name',
+  )
+
+  await select('Copy Page as Markdown')
+  await resultStatus.getByText('Copied page as Markdown.', { exact: true }).waitFor({ state: 'visible' })
+  const pageToast = host.locator('[data-sonner-toast]').filter({ hasText: 'Copied page as Markdown.' })
+  await pageToast.waitFor({ state: 'visible' })
+  assert.equal(await pageToast.evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(24, 24, 27)', 'Read Assist toast should use the Shadow DOM Sonner styling')
+  const pageMarkdown = await readClipboard()
+  assert.ok(
+    pageMarkdown.startsWith(`# ${READ_ASSIST_SMOKE_TITLE}\n\nSource: ${articleUrl}\n\nDeterministic extraction keeps headings`),
+    `Copied page Markdown should start with title, source, and body (got ${JSON.stringify(pageMarkdown.slice(0, 160))})`,
+  )
+  for (const expected of [
+    '## Install',
+    '- Fast\n- Private',
+    '```ts\nconst pal = \'ready\'\n```',
+    '| Key | Action |\n| --- | --- |\n| Enter | Copy |',
+  ])
+    assert.ok(pageMarkdown.includes(expected), `Copied page Markdown should include ${JSON.stringify(expected)}`)
+  for (const excluded of ['Sidebar nav', 'Footer legal', 'Copy Page as Markdown'])
+    assert.ok(!pageMarkdown.includes(excluded), `Copied page Markdown must exclude ${JSON.stringify(excluded)}`)
+  console.log('PASS Copy Page as Markdown copies clean article Markdown with a styled Sonner toast')
+
+  await page.keyboard.press('Escape')
+  await dialog.waitFor({ state: 'hidden' })
+  const selectedText = 'keeps headings, lists, and code blocks'
+  await page.evaluate((text) => {
+    const target = document.querySelector('#quote-target')?.firstChild
+    if (!target?.textContent)
+      throw new Error('Missing quote target')
+    const start = target.textContent.indexOf(text)
+    const range = document.createRange()
+    range.setStart(target, start)
+    range.setEnd(target, start + text.length)
+    const selection = window.getSelection()
+    selection?.removeAllRanges()
+    selection?.addRange(range)
+  }, selectedText)
+  await page.keyboard.press(shortcut)
+  await dialog.waitFor({ state: 'visible' })
+  await select('Copy Selection as Markdown Quote')
+  await resultStatus.getByText('Copied selection as Markdown quote.', { exact: true }).waitFor({ state: 'visible' })
+  assert.equal(
+    await readClipboard(),
+    `> ${selectedText}\n>\n> — [${READ_ASSIST_SMOKE_TITLE}](${articleUrl}#:~:text=Deterministic%20extraction-,keeps%20headings%2C%20lists%2C%20and%20code%20blocks,-intact%20for%20clean%20copying.)`,
+    'The quote should use the selection captured before the palette input took focus',
+  )
+  console.log('PASS the pre-focus selection snapshot survives typing and copies a text-fragment Markdown quote')
+
+  const panel = dialog.locator('[data-view="read-assist"]')
+  const footerStatus = panel.locator('[data-read-assist-status]')
+  const terminalStates = [
+    'unavailable',
+    'error',
+    'done',
+    'activation-expired',
+  ]
+  const waitForTerminal = async () => {
+    await page.waitForFunction(
+      ({ states }) => {
+        const root = document.querySelector('#pal')?.shadowRoot
+        const kind = root?.querySelector('[data-read-assist-status]')?.getAttribute('data-read-assist-status')
+        return kind !== undefined && kind !== null && states.includes(kind)
+      },
+      { states: terminalStates },
+      { timeout: 15_000 },
+    )
+  }
+
+  await select('Translate Selection')
+  await panel.waitFor({ state: 'visible' })
+  await panel.getByRole('heading', { name: 'Translate Selection', exact: true }).waitFor({ state: 'visible' })
+  await panel.getByText('Selection', { exact: true }).waitFor({ state: 'visible' })
+  assert.equal(await panel.locator('[data-source-excerpt]').textContent(), selectedText, 'Translate Selection should show the pre-focus selection excerpt')
+  await waitForTerminal()
+  await page.keyboard.press('Escape')
+  await option(/^Summarize Page/).waitFor({ state: 'visible' })
+  assert.equal(await dialog.isVisible(), true, 'Escape in Read Assist should go back instead of closing')
+
+  await select('Summarize Page')
+  await panel.waitFor({ state: 'visible' })
+  await panel.getByRole('heading', { name: 'Summarize Page', exact: true }).waitFor({ state: 'visible' })
+  await panel.getByText('Page', { exact: true }).waitFor({ state: 'visible' })
+  await waitForTerminal()
+  const finalKind = await footerStatus.getAttribute('data-read-assist-status')
+  assert.ok(!(await panel.textContent() ?? '').includes('100%'), 'Read Assist must never show Downloading 100%')
+  if (finalKind === 'unavailable' || finalKind === 'error') {
+    await panel.getByRole('button', { name: 'Open AI Settings', exact: true }).waitFor({ state: 'visible' })
+    assert.equal(await panel.locator('[data-byok-card]').count(), 0, 'BYOK opt-in must stay hidden without a configured OpenAI-compatible endpoint')
+  }
+  for (const name of ['Back to commands', 'Regenerate', 'Copy result']) {
+    const button = panel.getByRole('button', { name, exact: true })
+    assert.equal(await button.getAttribute('title'), name, `${name} should expose a matching tooltip`)
+    assert.equal((await button.textContent())?.trim(), '', `${name} should be icon-only`)
+  }
+  assert.equal(await panel.getByRole('button', { name: 'Key Points', exact: true }).getAttribute('aria-pressed'), 'true')
+  await page.keyboard.press('Tab')
+  await panel.getByRole('button', { name: 'TL;DR', exact: true, pressed: true }).waitFor({ state: 'visible' })
+  await waitForTerminal()
+  console.log(`PASS Summarize Page renders inside #pal, toggles style with Tab, and settles on "${finalKind}" without Built-in AI`)
+
+  await page.evaluate('document.documentElement.style.fontSize = "200%"')
+  for (const [width, height] of [
+    [320, 667],
+    [1_280, 720],
+  ]) {
+    await page.setViewportSize({ width, height })
+    await panel.locator('footer').scrollIntoViewIfNeeded()
+    const dimensions = await panel.evaluate((element) => {
+      const root = element.closest('[cmdk-root]')
+      const footer = element.querySelector('footer')
+      const buttons = Array.from(element.querySelectorAll('button'))
+      if (!root || !footer)
+        throw new Error('Could not measure the Read Assist view')
+      const rootRect = root.getBoundingClientRect()
+      const rootStyle = getComputedStyle(root)
+      const footerRect = footer.getBoundingClientRect()
+      const rects = buttons.map(button => button.getBoundingClientRect()).filter(rect => rect.width > 0)
+      return {
+        viewportHeight: window.innerHeight,
+        rootBottom: rootRect.bottom,
+        rootInnerBottom: rootRect.bottom - Number.parseFloat(rootStyle.borderBottomWidth),
+        footerBottom: footerRect.bottom,
+        footerBorderTopWidth: Number.parseFloat(getComputedStyle(footer).borderTopWidth),
+        sectionHeights: Array.from(element.children).map(child => Math.round(child.getBoundingClientRect().height)),
+        horizontalOverflow: rects.some(rect => rect.left < rootRect.left - 1 || rect.right > rootRect.right + 1)
+          || footerRect.right > rootRect.right + 1,
+        overlap: rects.some((a, index) => rects.slice(index + 1).some(b =>
+          a.left < b.right - 1 && a.right > b.left + 1 && a.top < b.bottom - 1 && a.bottom > b.top + 1)),
+      }
+    })
+    assert.ok(
+      dimensions.rootBottom <= dimensions.viewportHeight + 1
+      && Math.abs(dimensions.rootInnerBottom - dimensions.footerBottom) <= 1
+      && dimensions.footerBorderTopWidth > 0
+      && !dimensions.horizontalOverflow
+      && !dimensions.overlap,
+      `Read Assist should fit ${width}x${height} at 200% text with a flush footer (got ${JSON.stringify(dimensions)})`,
+    )
+    console.log(`PASS Read Assist layout fits ${width}x${height} with 200% text and a flush footer`)
+  }
+  await page.evaluate('document.documentElement.style.fontSize = "100%"')
+  await page.setViewportSize({ width: 1_280, height: 720 })
+
+  await panel.getByRole('button', { name: 'Back to commands', exact: true }).click()
+  await option(/^Summarize Page/).waitFor({ state: 'visible' })
+  assert.equal(await readArticleHtml(), articleHtmlBefore, 'Read Assist must not mutate host page DOM')
+  console.log('PASS Read Assist Back navigation returns home and leaves the host page DOM untouched')
 }
 
 async function verifyProductionHost(page: Page, host: Locator, shortcut: string, worker: Worker) {
@@ -782,6 +993,10 @@ async function main() {
   const isProduction = process.argv.includes('--production')
   const server = createServer((request, response) => {
     response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' })
+    if (request.url?.startsWith('/read-assist')) {
+      response.end(READ_ASSIST_SMOKE_HTML)
+      return
+    }
     response.end('<!doctype html><html><body><h1>pal smoke test</h1></body></html>')
   })
   server.listen(0, '127.0.0.1')

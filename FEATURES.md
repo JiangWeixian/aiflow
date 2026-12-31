@@ -14,8 +14,9 @@ This document expands the product scope in [PRODUCT.md](PRODUCT.md) into user-vi
 | Tab Resources | Inspect current-window tab activity states on Chrome Stable, plus optional deduplicated process metrics when available. | Current | `src/features/extensions/tab-resources/`, `test/tab-resources.test.ts` |
 | Window Management | Pop live tabs into unlimited side mini windows and dock one or all back to the main window. | Current | `src/features/extensions/window-management/`, `src/background/window-management.ts`, `test/window-management.test.ts` |
 | Tab Actions | Run instant tab cleanup commands or AI Smart Close with dry-run preview and Sonner toast notifications. | Current | `src/features/extensions/tab-actions/`, `src/background/tab-actions.ts`, `test/tab-actions.test.ts` |
+| Read Assist | Copy clean page Markdown or `#:~:text=` selection quotes, and translate selections or summarize pages/selections strictly inside `#pal`. | Current | `src/features/extensions/read-assist/`, `src/background/ai-provider.ts`, `test/read-assist.test.ts` |
 | Localization (`en` / `zh-CN`) | Use the extension in English or Simplified Chinese based on browser language while keeping bilingual command search. | Current | `src/i18n/`, `test/i18n.test.ts`, `scripts/smoke.ts` |
-| Immersive Webpage Translation | Translate webpage paragraphs inline in bilingual view using Chrome Built-in AI. | Open | Candidate under discussion; not yet accepted into product scope |
+| Immersive Webpage Translation | Translate webpage paragraphs inline in bilingual view directly inside host DOM. | Open | Candidate under discussion; not yet accepted into product scope |
 
 ## Feature: Command Palette
 
@@ -76,7 +77,7 @@ Allow users to enable optional extensions when needed and disable them to keep t
 
 | Action | Expected Behavior |
 | --- | --- |
-| Open **Manage Extensions** | Clears search, keeps keyboard focus in the search input, shows **Back to commands**, and lists on-demand extensions (**Group Tabs**, **Tab Resources**, **Window Management**, **Tab Actions**) with their current status (`Enabled` / `Not enabled`). |
+| Open **Manage Extensions** | Clears search, keeps keyboard focus in the search input, shows **Back to commands**, and lists on-demand extensions (**Group Tabs**, **Tab Resources**, **Window Management**, **Tab Actions**, **Read Assist**) with their current status (`Enabled` / `Not enabled`). |
 | Select an extension to enable | Loads the extension, persists its ID to local extension storage, updates its status to `Enabled` (`已启用`), shows `<Title> enabled`, and surfaces its commands directly on the home list across this tab and all already-open tabs. |
 | Select an extension to disable | Removes its ID from storage, updates its status to `Not enabled` (`未启用`), shows `<Title> disabled`, and removes its commands from the home list across tabs. If a peer tab is currently inside that extension's sub-view, that peer tab returns to the home view and clears search. |
 | Select **Back to commands** or press `Escape` | Returns to the home view and clears search. |
@@ -350,6 +351,48 @@ Combine instant deterministic tab cleanup operations with a safe, preview-first 
 - [ ] Deterministic commands skip pinned tabs on batch close and show styled Sonner toasts inside Shadow DOM.
 - [ ] Smart Close never marks pinned or active tabs as closable candidates, even if the model outputs their IDs.
 - [ ] Pressing `Escape` during analysis keeps the Sonner loading toast visible and updates it with a **Review** action when finished.
+
+## Feature: Read Assist
+
+### Purpose
+
+Extract clean Markdown or deep-linked selection quotes instantaneously, and translate selections or summarize pages/selections inside `#pal` without mutating host-page DOM or silently sending page content to remote APIs.
+
+### Entry Points
+
+- Enable **Read Assist** (`阅读助手`) in **Manage Extensions**; **Copy Page as Markdown**, **Copy Selection as Markdown Quote**, **Translate Selection**, **Summarize Page**, and **Summarize Selection** appear directly on the home command list.
+- Opening the palette via `Command+J` / `Control+J` captures the current page or input selection synchronously before focusing the Shadow DOM search input.
+
+### User Actions
+
+| Action | Expected Behavior |
+| --- | --- |
+| Run **Copy Page as Markdown** | Extracts the readable main container (`<article>`, `<main>`, or densest text block, excluding `#pal`, nav, aside, footer, and hidden elements), formats `# Title`, `Source: <url>`, and clean Markdown (headings, lists, links, fenced code blocks, tables), copies to clipboard, and shows a Sonner confirmation toast. |
+| Run **Copy Selection as Markdown Quote** | Formats the pre-focus selection snapshot as a Markdown blockquote attributed with a `#:~:text=` text-fragment deep link, copies to clipboard, and confirms via Sonner toast (or reports when no text is selected). |
+| Run **Translate Selection** | Opens the Read Assist view with a `Selection` badge and source excerpt, detects source language via `LanguageDetector` (with CJK heuristic fallback), streams translation via Chrome 138+ `Translator`, and supports `Tab` to flip target language (`中文` / `EN`) and `Enter` to copy. |
+| Run **Summarize Page** / **Summarize Selection** | Opens the Read Assist view (`Page` or `Selection` badge), streams summary via Chrome 138+ `Summarizer` (`Key Points` or `TL;DR`, switched via `Tab`), performs map-reduce paragraph chunking when input exceeds `inputQuota`, and pipes `Summarizer(en) -> Translator(zh)` for `zh-CN` output. |
+| Click explicit BYOK opt-in button (when Built-in AI is unavailable or policy-blocked) | Sends the text to the user's configured OpenAI-compatible endpoint from the background service worker only after explicit click confirmation; otherwise offers a direct shortcut to **AI Settings**. |
+| Press `Enter` on `activation-expired` or click icon-only **Regenerate** / **Copy** / **Back** | Re-runs with fresh user activation, regenerates output, copies output to clipboard, or cancels in-flight work and returns to the home list. |
+
+### States
+
+| State | Expected Behavior |
+| --- | --- |
+| Preparing / Downloading | Shows `Preparing on-device AI…` when `available` or progress reaches `100%`; shows a download progress bar only while genuinely `downloadable`/`downloading` below `100%`. |
+| Streaming / Done | Renders safe React Markdown blocks (headings, lists, blockquotes, fenced code, inline code/bold — zero `dangerouslySetInnerHTML`) with provider label and elapsed seconds in the flush footer. |
+| Activation expired | Prompts the user to press `Enter` again if transient user activation expires after a model download. |
+| Unavailable / Policy-blocked / Error | Never silently calls remote BYOK APIs; shows the reason and an explicit opt-in BYOK action only when an OpenAI-compatible endpoint is configured. |
+
+### Out of Scope
+
+- Injecting inline bilingual translations or floating toolbars into the host page DOM.
+- Automatically transmitting page text to remote endpoints without explicit per-view user confirmation.
+
+### Acceptance Checks
+
+- [ ] `Copy Page as Markdown` preserves headings, lists, code blocks, and tables while excluding navigation, footer, and `#pal`, and leaves host-page DOM unchanged.
+- [ ] Text selected before pressing `Command+J` / `Control+J` survives palette focus and populates `Copy Selection as Markdown Quote`, `Translate Selection`, and `Summarize Selection`.
+- [ ] `ReadAssistView` renders safe React nodes (zero `dangerouslySetInnerHTML`), keeps the footer flush at `200%` text scaling (`320x667` and `1280x720`), and never makes silent BYOK network calls when Built-in AI is unavailable.
 
 ## Feature: Localization (`en` / `zh-CN`)
 

@@ -2,11 +2,13 @@ import type { Runtime } from 'webextension-polyfill'
 
 import type { GroupingPreset } from '../features/extensions/group-tabs/types'
 import browser from 'webextension-polyfill'
+import { readAiProviderSettings } from '../features/ai-provider/store'
 import { parseAiProviderSettings } from '../features/ai-provider/types'
 import { assertValidGroupPlan } from '../features/extensions/group-tabs/validate'
+import { parseReadAssistByokRequest } from '../features/extensions/read-assist/types'
 import { isDeterministicTabAction } from '../features/extensions/tab-actions/types'
 
-import { testAiProviderConnection } from './ai-provider'
+import { runReadAssistByok, testAiProviderConnection } from './ai-provider'
 import { applyGroupPlan } from './apply-groups'
 import {
   cancelBackgroundGroupTabs,
@@ -111,6 +113,36 @@ async function activateSwitchTabFromMessage(message: Record<string, unknown>, se
   return activateSwitchTab(tabId, windowId, sender.tab?.windowId)
 }
 
+const READ_ASSIST_BYOK_TIMEOUT_MS = 120_000
+const readAssistByokRuns = new Map<string, AbortController>()
+
+/** Explicit, user-confirmed BYOK request from the Read Assist view; never triggered automatically. */
+async function readAssistByokFromMessage(message: Record<string, unknown>) {
+  const runId = requireRunId(message.runId)
+  const request = parseReadAssistByokRequest(message)
+  readAssistByokRuns.get(runId)?.abort()
+  const controller = new AbortController()
+  readAssistByokRuns.set(runId, controller)
+  const timeout = setTimeout(() => controller.abort(), READ_ASSIST_BYOK_TIMEOUT_MS)
+  try {
+    return await runReadAssistByok(await readAiProviderSettings(), request, controller.signal)
+  }
+  finally {
+    clearTimeout(timeout)
+    if (readAssistByokRuns.get(runId) === controller)
+      readAssistByokRuns.delete(runId)
+  }
+}
+
+function cancelReadAssistByok(runId: string): boolean {
+  const controller = readAssistByokRuns.get(runId)
+  if (!controller)
+    return false
+  controller.abort()
+  readAssistByokRuns.delete(runId)
+  return true
+}
+
 browser.runtime.onMessage.addListener((message: unknown, sender: Runtime.MessageSender) => {
   if (!isRecord(message))
     return undefined
@@ -150,6 +182,10 @@ browser.runtime.onMessage.addListener((message: unknown, sender: Runtime.Message
       return cancelBackgroundSmartClose(requireRunId(message.runId))
     case 'ai-provider-test':
       return testAiProviderConnection(parseAiProviderSettings(message.settings))
+    case 'read-assist-byok':
+      return readAssistByokFromMessage(message)
+    case 'read-assist-byok-cancel':
+      return Promise.resolve(cancelReadAssistByok(requireRunId(message.runId)))
     default:
       return undefined
   }

@@ -115,6 +115,30 @@ export function getActiveAiModelLabel(settings: AiProviderSettings): string {
   }
 }
 
+function isLocalhostUrl(rawUrl: string): boolean {
+  try {
+    const { hostname } = new URL(rawUrl.trim())
+    return hostname === 'localhost' || hostname === '127.0.0.1'
+  }
+  catch {
+    return false
+  }
+}
+
+/**
+ * Read Assist may offer an explicit opt-in BYOK fallback only when an
+ * OpenAI-compatible endpoint is configured: either it is the active provider,
+ * or it has a model plus an API key (or a localhost gateway that needs none).
+ */
+export function canUseReadAssistByok(settings: AiProviderSettings): boolean {
+  if (settings.provider === 'openai-compatible')
+    return true
+  const { baseUrl, model, apiKey } = settings.openai
+  return baseUrl.trim().length > 0
+    && model.trim().length > 0
+    && (apiKey.trim().length > 0 || isLocalhostUrl(baseUrl))
+}
+
 export function parseTopicLabelsInput(raw: string): string[] {
   const seen = new Set<string>()
   const labels: string[] = []

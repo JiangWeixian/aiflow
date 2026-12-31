@@ -1,4 +1,5 @@
 import type React from 'react'
+import type { SelectionSnapshot } from '../../features/extensions/read-assist/types'
 import type {
   ActionCommandDefinition,
   CommandCategory,
@@ -9,7 +10,7 @@ import type {
 import * as Dialog from '@radix-ui/react-dialog'
 
 import { Command } from 'cmdk'
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Toaster } from 'sonner'
 import { AiSettingsView } from '../../features/ai-provider/ai-settings-view'
 import { useAiProviderSettings } from '../../features/ai-provider/use-ai-provider'
@@ -17,6 +18,10 @@ import { GROUP_TABS_EXTENSION_ID } from '../../features/extensions/group-tabs'
 import { GroupTabsSettingsView } from '../../features/extensions/group-tabs/group-tabs-settings-view'
 import { useGroupTabs } from '../../features/extensions/group-tabs/use-group-tabs'
 import { useGroupTabsSettings } from '../../features/extensions/group-tabs/use-group-tabs-settings'
+import { READ_ASSIST_EXTENSION_ID } from '../../features/extensions/read-assist'
+import { snapshotPageSelection } from '../../features/extensions/read-assist/extract'
+import { ReadAssistView } from '../../features/extensions/read-assist/read-assist-view'
+import { useReadAssist } from '../../features/extensions/read-assist/use-read-assist'
 import { TAB_ACTIONS_EXTENSION_ID } from '../../features/extensions/tab-actions'
 import { SmartCloseView } from '../../features/extensions/tab-actions/smart-close-view'
 import { SwitchTabView } from '../../features/extensions/tab-actions/switch-tab-view'
@@ -39,6 +44,7 @@ type PaletteView
     | { kind: 'group-tabs-settings' }
     | { kind: 'smart-close' }
     | { kind: 'switch-tab' }
+    | { kind: 'read-assist' }
 
 const commandRootClassName = 'relative flex max-h-[calc(100vh-var(--page-top)-1rem)] w-full max-w-[40rem] flex-col overflow-hidden rounded-xl border border-[var(--gray6)] bg-[#18181b] p-0 text-[1em] text-[var(--gray12)] shadow-[var(--cmdk-shadow)] outline-none [font-family:var(--font-sans)]'
 const commandGroupClassName = 'mt-1.5 first:mt-0 [&_[cmdk-group-heading]]:px-2.5 [&_[cmdk-group-heading]]:py-1 [&_[cmdk-group-heading]]:text-[0.6875rem] [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:tracking-wide [&_[cmdk-group-heading]]:text-[var(--gray9)]'
@@ -117,6 +123,7 @@ export function CommandPalette(): React.JSX.Element {
   const [portalContainer, setPortalContainer] = useState<HTMLDivElement | null>(null)
   const commandInputRef = useRef<HTMLInputElement | null>(null)
   const commandListRef = useRef<HTMLDivElement | null>(null)
+  const selectionSnapshotRef = useRef<SelectionSnapshot | null>(null)
   const lastExtensionMessageVersionRef = useRef(0)
   const statusSourceRef = useRef<'command' | 'extension' | null>(null)
   const setCommandStatus = useCallback((message: string) => {
@@ -186,6 +193,44 @@ export function CommandPalette(): React.JSX.Element {
     navigate({ kind: 'group-tabs-settings' })
   }, [navigate])
 
+  const openReadAssistView = useCallback(() => {
+    navigate({ kind: 'read-assist' })
+  }, [navigate])
+
+  const {
+    state: readAssistState,
+    copyPageAsMarkdown,
+    copySelectionAsMarkdownQuote,
+    openTranslateSelection,
+    openSummarizePage,
+    openSummarizeSelection,
+    toggleSummarizeStyle,
+    toggleTargetLang,
+    retryBuiltInAi,
+    runExplicitByok,
+    copyOutput,
+    cancelReadAssist,
+  } = useReadAssist({
+    setResult: setCommandStatus,
+    selectionSnapshotRef,
+    onOpenView: openReadAssistView,
+    aiSettings,
+  })
+
+  const readAssistActions = useMemo(() => ({
+    copyPageAsMarkdown: () => void copyPageAsMarkdown(),
+    copySelectionAsMarkdownQuote: () => void copySelectionAsMarkdownQuote(),
+    openTranslateSelection,
+    openSummarizePage,
+    openSummarizeSelection,
+  }), [
+    copyPageAsMarkdown,
+    copySelectionAsMarkdownQuote,
+    openTranslateSelection,
+    openSummarizePage,
+    openSummarizeSelection,
+  ])
+
   const openTabResources = useCallback(() => {
     navigate({ kind: 'resources' })
     void runTabResources()
@@ -210,6 +255,7 @@ export function CommandPalette(): React.JSX.Element {
     runDeterministicAction,
     openSmartCloseView,
     openSwitchTabView,
+    readAssistActions,
   )
 
   const setSearch = useCallback((nextSearch: string) => {
@@ -233,6 +279,11 @@ export function CommandPalette(): React.JSX.Element {
     navigate({ kind: 'home' })
   }, [navigate])
 
+  const backFromReadAssist = useCallback(() => {
+    cancelReadAssist()
+    navigate({ kind: 'home' })
+  }, [cancelReadAssist, navigate])
+
   const clearStatus = useCallback(() => {
     cancelTabResources()
     statusSourceRef.current = null
@@ -246,10 +297,11 @@ export function CommandPalette(): React.JSX.Element {
     }
     else {
       clearStatus()
+      cancelReadAssist()
       navigate({ kind: 'home' })
     }
     setOpen(nextOpen)
-  }, [clearStatus, navigate])
+  }, [cancelReadAssist, clearStatus, navigate])
 
   useEffect(() => {
     const isMac = navigator.userAgent.includes('Mac')
@@ -259,6 +311,10 @@ export function CommandPalette(): React.JSX.Element {
         : event.ctrlKey && !event.metaKey
       if (hasExactPrimaryModifier && !event.shiftKey && !event.altKey && event.key.toLowerCase() === 'j') {
         event.preventDefault()
+        if (!open) {
+          // Capture before the Shadow DOM input takes focus and replaces the page selection.
+          selectionSnapshotRef.current = snapshotPageSelection(document, window)
+        }
         handleOpenChange(!open)
       }
     }
@@ -306,9 +362,18 @@ export function CommandPalette(): React.JSX.Element {
           search: '',
         }
       }
+      if (current.view.kind === 'read-assist') {
+        if (snapshot.loadedCommands[READ_ASSIST_EXTENSION_ID]?.kind === 'group')
+          return current
+        cancelReadAssist()
+        return {
+          view: { kind: 'home' },
+          search: '',
+        }
+      }
       return current
     })
-  }), [cancelSmartClose, subscribeStore])
+  }), [cancelReadAssist, cancelSmartClose, subscribeStore])
 
   const activeView: PaletteView = view
   const commandViewKey = activeView.kind
@@ -340,12 +405,16 @@ export function CommandPalette(): React.JSX.Element {
       case 'switch-tab':
         navigate({ kind: 'home' })
         return true
+      case 'read-assist':
+        backFromReadAssist()
+        return true
       default:
         return false
     }
   }, [
     activeView.kind,
     backFromGroupSettings,
+    backFromReadAssist,
     backFromResources,
     backFromSmartClose,
     clearAiFeedback,
@@ -804,81 +873,100 @@ export function CommandPalette(): React.JSX.Element {
                               onBack={() => navigate({ kind: 'home' })}
                             />
                           )
-                        : (
-                            <Command
-                              className={commandRootClassName}
-                              label={t('commandsLabel')}
-                              filter={cmdkPinyinFilter}
-                              key={commandViewKey}
-                            >
-                              <Command.Input
-                                ref={commandInputRef}
-                                className={commandInputClassName}
-                                aria-label={t('searchCommandsAriaLabel')}
-                                placeholder={t('searchCommandsPlaceholder')}
-                                value={search}
-                                onValueChange={setSearch}
-                                onKeyDown={(event) => {
-                                  if (
-                                    event.key === 'Backspace'
-                                    && search === ''
-                                    && activeView.kind === 'manage'
-                                  ) {
-                                    event.preventDefault()
-                                    goBack()
-                                    return
-                                  }
-                                  const isMac = navigator.userAgent.includes('Mac')
-                                  const isPinShortcut = activeView.kind === 'home' && (
-                                    (event.altKey && !event.metaKey && !event.ctrlKey && !event.shiftKey && event.code === 'KeyP')
-                                    || (isMac && event.metaKey && event.shiftKey && !event.ctrlKey && !event.altKey && event.code === 'KeyP')
-                                  )
-                                  if (isPinShortcut) {
-                                    event.preventDefault()
-                                    const selectedItem = commandListRef.current?.querySelector<HTMLElement>('[cmdk-item][data-selected="true"]')
-                                    const commandId = selectedItem?.dataset.commandId
-                                    const commandTitle = selectedItem?.dataset.commandTitle
-                                    if (commandId && commandTitle) {
-                                      handleTogglePin(commandId, commandTitle)
+                        : activeView.kind === 'read-assist'
+                          ? (
+                              <Command className={commandRootClassName} label={t('readAssistTitle')}>
+                                <ReadAssistView
+                                  state={readAssistState}
+                                  onBack={backFromReadAssist}
+                                  onRegenerate={retryBuiltInAi}
+                                  onCopy={() => void copyOutput()}
+                                  onToggleSummarizeStyle={toggleSummarizeStyle}
+                                  onToggleTargetLang={toggleTargetLang}
+                                  onRunByok={runExplicitByok}
+                                  onOpenAiSettings={() => {
+                                    cancelReadAssist()
+                                    clearAiFeedback()
+                                    navigate({ kind: 'ai-settings' })
+                                  }}
+                                />
+                              </Command>
+                            )
+                          : (
+                              <Command
+                                className={commandRootClassName}
+                                label={t('commandsLabel')}
+                                filter={cmdkPinyinFilter}
+                                key={commandViewKey}
+                              >
+                                <Command.Input
+                                  ref={commandInputRef}
+                                  className={commandInputClassName}
+                                  aria-label={t('searchCommandsAriaLabel')}
+                                  placeholder={t('searchCommandsPlaceholder')}
+                                  value={search}
+                                  onValueChange={setSearch}
+                                  onKeyDown={(event) => {
+                                    if (
+                                      event.key === 'Backspace'
+                                      && search === ''
+                                      && activeView.kind === 'manage'
+                                    ) {
+                                      event.preventDefault()
+                                      goBack()
+                                      return
                                     }
-                                  }
-                                }}
-                              />
-                              <hr className="m-0 block h-px w-full shrink-0 border-0 bg-[var(--gray6)]" cmdk-raycast-loader="" />
-                              <Command.List ref={commandListRef} className={commandListClassName} aria-label={t('commandsLabel')}>
-                                <div role="status" aria-label={t('commandStatusAriaLabel')}>
-                                  <Command.Empty className="flex min-h-16 items-center justify-center px-2 py-3 text-[0.8125rem] text-[var(--gray11)]">{t('noCommandsFound')}</Command.Empty>
+                                    const isMac = navigator.userAgent.includes('Mac')
+                                    const isPinShortcut = activeView.kind === 'home' && (
+                                      (event.altKey && !event.metaKey && !event.ctrlKey && !event.shiftKey && event.code === 'KeyP')
+                                      || (isMac && event.metaKey && event.shiftKey && !event.ctrlKey && !event.altKey && event.code === 'KeyP')
+                                    )
+                                    if (isPinShortcut) {
+                                      event.preventDefault()
+                                      const selectedItem = commandListRef.current?.querySelector<HTMLElement>('[cmdk-item][data-selected="true"]')
+                                      const commandId = selectedItem?.dataset.commandId
+                                      const commandTitle = selectedItem?.dataset.commandTitle
+                                      if (commandId && commandTitle) {
+                                        handleTogglePin(commandId, commandTitle)
+                                      }
+                                    }
+                                  }}
+                                />
+                                <hr className="m-0 block h-px w-full shrink-0 border-0 bg-[var(--gray6)]" cmdk-raycast-loader="" />
+                                <Command.List ref={commandListRef} className={commandListClassName} aria-label={t('commandsLabel')}>
+                                  <div role="status" aria-label={t('commandStatusAriaLabel')}>
+                                    <Command.Empty className="flex min-h-16 items-center justify-center px-2 py-3 text-[0.8125rem] text-[var(--gray11)]">{t('noCommandsFound')}</Command.Empty>
+                                  </div>
+                                  {commandSections.map(section => (
+                                    section.items.length > 0 && (
+                                      <Command.Group
+                                        key={section.id}
+                                        className={commandGroupClassName}
+                                        heading={section.heading}
+                                      >
+                                        {section.items}
+                                      </Command.Group>
+                                    )
+                                  ))}
+                                </Command.List>
+                                <p className={resultClassName} role="status" aria-label={t('commandResultAriaLabel')}>
+                                  {status}
+                                </p>
+                                <div className={footerClassName} cmdk-raycast-footer="">
+                                  <span className={footerMetaClassName} cmdk-raycast-meta="">
+                                    {activeView.kind === 'manage'
+                                      ? t('manageFooterHint')
+                                      : t('commandsLabel')}
+                                  </span>
+                                  <div className="ml-auto flex max-w-full flex-wrap items-center gap-1" role="group" aria-label={t('keyboardShortcutsAriaLabel')}>
+                                    <kbd className={shortcutKeyClassName}>esc</kbd>
+                                    <kbd className={shortcutKeyClassName}>↑</kbd>
+                                    <kbd className={shortcutKeyClassName}>↓</kbd>
+                                    <kbd className={shortcutKeyClassName}>↵</kbd>
+                                  </div>
                                 </div>
-                                {commandSections.map(section => (
-                                  section.items.length > 0 && (
-                                    <Command.Group
-                                      key={section.id}
-                                      className={commandGroupClassName}
-                                      heading={section.heading}
-                                    >
-                                      {section.items}
-                                    </Command.Group>
-                                  )
-                                ))}
-                              </Command.List>
-                              <p className={resultClassName} role="status" aria-label={t('commandResultAriaLabel')}>
-                                {status}
-                              </p>
-                              <div className={footerClassName} cmdk-raycast-footer="">
-                                <span className={footerMetaClassName} cmdk-raycast-meta="">
-                                  {activeView.kind === 'manage'
-                                    ? t('manageFooterHint')
-                                    : t('commandsLabel')}
-                                </span>
-                                <div className="ml-auto flex max-w-full flex-wrap items-center gap-1" role="group" aria-label={t('keyboardShortcutsAriaLabel')}>
-                                  <kbd className={shortcutKeyClassName}>esc</kbd>
-                                  <kbd className={shortcutKeyClassName}>↑</kbd>
-                                  <kbd className={shortcutKeyClassName}>↓</kbd>
-                                  <kbd className={shortcutKeyClassName}>↵</kbd>
-                                </div>
-                              </div>
-                            </Command>
-                          )}
+                              </Command>
+                            )}
             </>
           </Dialog.Content>
         </Dialog.Portal>
