@@ -15,9 +15,10 @@ export async function getManifest(): Promise<Manifest.WebExtensionManifest> {
     version: pkg.version,
     description: '__MSG_extDescription__',
     icons: {
-      16: './assets/icon-512.png',
-      48: './assets/icon-512.png',
-      128: './assets/icon-512.png',
+      16: './assets/icon-16.png',
+      32: './assets/icon-32.png',
+      48: './assets/icon-48.png',
+      128: './assets/icon-128.png',
     },
     background: {
       service_worker: './dist/background/index.js',
