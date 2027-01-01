@@ -1,35 +1,262 @@
-name: Release
+name: Release Chrome Extension
+
 on:
   push:
     branches:
-      - v2
-      - v3
+      - main
+      - develop
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: Release channel (auto uses canary on develop, stable on main)
+        required: false
+        type: choice
+        default: auto
+        options:
+          - auto
+          - canary
+          - stable
+      tag:
+        description: Optional custom release tag (overrides default tag)
+        required: false
+        type: string
+      draft:
+        description: Create release as a draft
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
 env:
   CI: true
+
 jobs:
-  version:
-    timeout-minutes: 15
+  release:
+    name: Build and publish Chrome extension
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+
     steps:
-      - name: checkout code repository
-        uses: actions/checkout@v2
+      - name: Checkout repository
+        uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - name: setup node.js
-        uses: actions/setup-node@v2
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
         with:
-          node-version: 14
-      - name: install pnpm
-        run: npm i pnpm@latest -g
-      - name: install dependencies
-        run: pnpm install --frozen-lockfile=false
-      - name: create and publish versions
-        uses: changesets/action@master
-        with:
-          version: pnpm ci:version
-          commit: "chore: update versions"
-          title: "chore: update versions"
-          publish: pnpm ci:publish
+          node-version: 22.22.1
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Resolve release metadata
+        id: meta
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+          INPUT_CHANNEL: ${{ inputs.channel }}
+          INPUT_TAG: ${{ inputs.tag }}
+          INPUT_DRAFT: ${{ inputs.draft }}
+        run: |
+          PKG_VERSION=$(node -p "require('./package.json').version")
+          SHORT_SHA="${GITHUB_SHA::7}"
+          CHANNEL="stable"
+          IS_ROLLING="false"
+
+          if [ "${GITHUB_EVENT_NAME}" = "push" ] && [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            TAG="${GITHUB_REF_NAME}"
+            TAG_BASE="${TAG#v}"
+            TAG_BASE="${TAG_BASE%%-*}"
+            if [ "${TAG_BASE}" != "${PKG_VERSION}" ]; then
+              echo "::error::Tag ${TAG} (base version ${TAG_BASE}) does not match package.json version ${PKG_VERSION}. Update package.json before tagging."
+              exit 1
+            fi
+            if [[ "${TAG}" == *-* ]]; then
+              CHANNEL="canary"
+            fi
+            RELEASE_TITLE="${TAG}"
+          elif [ "${GITHUB_EVENT_NAME}" = "push" ] && [ "${GITHUB_REF_NAME}" = "develop" ]; then
+            CHANNEL="canary"
+            TAG="canary"
+            IS_ROLLING="true"
+            RELEASE_TITLE="Canary (v${PKG_VERSION} · ${SHORT_SHA})"
+          elif [ "${GITHUB_EVENT_NAME}" = "push" ] && [ "${GITHUB_REF_NAME}" = "main" ]; then
+            CHANNEL="stable"
+            TAG="v${PKG_VERSION}"
+            RELEASE_TITLE="v${PKG_VERSION}"
+          else
+            if [ "${INPUT_CHANNEL}" = "canary" ] || { [ "${INPUT_CHANNEL}" != "stable" ] && [ "${GITHUB_REF_NAME}" = "develop" ]; }; then
+              CHANNEL="canary"
+              TAG="${INPUT_TAG:-canary}"
+              if [ "${TAG}" = "canary" ]; then
+                IS_ROLLING="true"
+                RELEASE_TITLE="Canary (v${PKG_VERSION} · ${SHORT_SHA})"
+              else
+                RELEASE_TITLE="${TAG}"
+              fi
+            else
+              CHANNEL="stable"
+              TAG="${INPUT_TAG:-v${PKG_VERSION}}"
+              RELEASE_TITLE="${TAG}"
+            fi
+          fi
+
+          if [ "${CHANNEL}" = "canary" ] || [[ "${TAG}" == *-* ]]; then
+            IS_PRERELEASE="true"
+          else
+            IS_PRERELEASE="false"
+          fi
+
+          if [ "${INPUT_DRAFT}" = "true" ]; then
+            IS_DRAFT="true"
+          else
+            IS_DRAFT="false"
+          fi
+
+          echo "channel=${CHANNEL}" >> "$GITHUB_OUTPUT"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "title=${RELEASE_TITLE}" >> "$GITHUB_OUTPUT"
+          echo "pkg_version=${PKG_VERSION}" >> "$GITHUB_OUTPUT"
+          echo "short_sha=${SHORT_SHA}" >> "$GITHUB_OUTPUT"
+          echo "rolling=${IS_ROLLING}" >> "$GITHUB_OUTPUT"
+          echo "prerelease=${IS_PRERELEASE}" >> "$GITHUB_OUTPUT"
+          echo "draft=${IS_DRAFT}" >> "$GITHUB_OUTPUT"
+
+      - name: Lint
+        run: pnpm lint
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Run unit tests
+        run: pnpm test
+
+      - name: Build production extension
+        run: pnpm build
+
+      - name: Install Chromium for production smoke test
+        run: pnpm exec playwright install chromium --with-deps
+
+      - name: Run production smoke test
+        run: pnpm exec tsx scripts/smoke.ts --production
+
+      - name: Package Chrome extension archive
+        id: package
+        run: pnpm build:zip --tag "${{ steps.meta.outputs.tag }}"
+
+      - name: Upload workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: pal-chrome-extension-${{ steps.meta.outputs.tag }}
+          path: |
+            ${{ steps.package.outputs.zip_path }}
+            ${{ steps.package.outputs.checksum_path }}
+          retention-days: 14
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CHANNEL: ${{ steps.meta.outputs.channel }}
+          TAG: ${{ steps.meta.outputs.tag }}
+          RELEASE_TITLE: ${{ steps.meta.outputs.title }}
+          PKG_VERSION: ${{ steps.meta.outputs.pkg_version }}
+          SHORT_SHA: ${{ steps.meta.outputs.short_sha }}
+          IS_ROLLING: ${{ steps.meta.outputs.rolling }}
+          IS_PRERELEASE: ${{ steps.meta.outputs.prerelease }}
+          IS_DRAFT: ${{ steps.meta.outputs.draft }}
+          ZIP_PATH: ${{ steps.package.outputs.zip_path }}
+          CHECKSUM_PATH: ${{ steps.package.outputs.checksum_path }}
+          ZIP_NAME: ${{ steps.package.outputs.zip_name }}
+          SHA256: ${{ steps.package.outputs.sha256 }}
+        run: |
+          if [ "${CHANNEL}" = "canary" ]; then
+            RECENT_COMMITS=$(git log -n 10 --pretty=format:'- %h %s')
+            NOTES=$(cat <<EOF
+          ## Canary Build (\`${SHORT_SHA}\`)
+
+          Rolling preview build from branch \`${GITHUB_REF_NAME}\` (manifest version \`${PKG_VERSION}\`).
+
+          - **Archive**: \`${ZIP_NAME}\`
+          - **SHA-256**: \`${SHA256}\`
+          - **Commit**: ${GITHUB_SHA}
+
+          ### Local Installation
+
+          1. Download and unzip \`${ZIP_NAME}\`.
+          2. Open \`chrome://extensions\` in Chrome and enable **Developer mode**.
+          3. Click **Load unpacked** and select the unzipped folder containing \`manifest.json\`.
+
+          ### Recent Commits
+
+          ${RECENT_COMMITS}
+          EOF
+          )
+          else
+            NOTES=$(cat <<EOF
+          ## Chrome Extension Package
+
+          - **Archive**: \`${ZIP_NAME}\`
+          - **SHA-256**: \`${SHA256}\`
+
+          ### Local Installation
+
+          1. Download and unzip \`${ZIP_NAME}\`.
+          2. Open \`chrome://extensions\` in Chrome and enable **Developer mode**.
+          3. Click **Load unpacked** and select the unzipped folder containing \`manifest.json\`.
+          EOF
+          )
+          fi
+
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            if [ "${IS_ROLLING}" = "true" ]; then
+              git config user.name "github-actions[bot]"
+              git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+              git tag -fa "${TAG}" -m "Canary build ${SHORT_SHA}" "${GITHUB_SHA}"
+              git push origin "refs/tags/${TAG}" --force
+            fi
+
+            gh release upload "${TAG}" "${ZIP_PATH}" "${CHECKSUM_PATH}" --clobber
+
+            EDIT_ARGS=(
+              "${TAG}"
+              --title "${RELEASE_TITLE}"
+              --notes "${NOTES}"
+            )
+            if [ "${IS_PRERELEASE}" = "true" ]; then
+              EDIT_ARGS+=(--prerelease)
+            else
+              EDIT_ARGS+=(--prerelease=false)
+            fi
+            gh release edit "${EDIT_ARGS[@]}"
+          else
+            CREATE_ARGS=(
+              "${TAG}"
+              "${ZIP_PATH}"
+              "${CHECKSUM_PATH}"
+              --title "${RELEASE_TITLE}"
+              --target "${GITHUB_SHA}"
+              --notes "${NOTES}"
+            )
+            if [ "${CHANNEL}" != "canary" ]; then
+              CREATE_ARGS+=(--generate-notes)
+            fi
+            if [ "${IS_PRERELEASE}" = "true" ]; then
+              CREATE_ARGS+=(--prerelease)
+            fi
+            if [ "${IS_DRAFT}" = "true" ]; then
+              CREATE_ARGS+=(--draft)
+            fi
+
+            gh release create "${CREATE_ARGS[@]}"
+          fi

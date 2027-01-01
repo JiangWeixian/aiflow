@@ -1,44 +1,33 @@
-import fs from 'fs-extra'
-
-import {
-  isDev,
-  port,
-  r,
-} from '../scripts/utils'
-
 import type { Manifest } from 'webextension-polyfill'
+
 import type PkgType from '../package.json'
 
-export async function getManifest() {
-  const pkg = (await fs.readJSON(r('package.json'))) as typeof PkgType
+import { readFile } from 'node:fs/promises'
+import { r } from '../scripts/utils'
 
-  // update this file to update this manifest.json
-  // can also be conditional based on your need
-  const manifest: Manifest.WebExtensionManifest = {
+export async function getManifest(): Promise<Manifest.WebExtensionManifest> {
+  const pkg = JSON.parse(await readFile(r('package.json'), 'utf-8')) as typeof PkgType
+
+  return {
     manifest_version: 3,
-    name: pkg.displayName || pkg.name,
+    default_locale: 'en',
+    name: '__MSG_extName__',
     version: pkg.version,
-    description: pkg.description,
-    action: {
-      default_icon: './assets/icon-512.png',
-      default_popup: './dist/popup/index.html',
-    },
-    options_ui: {
-      page: './dist/options/index.html',
-      open_in_tab: true,
+    description: '__MSG_extDescription__',
+    icons: {
+      16: './assets/icon-16.png',
+      32: './assets/icon-32.png',
+      48: './assets/icon-48.png',
+      128: './assets/icon-128.png',
     },
     background: {
-      service_worker: './dist/background/index.mjs',
+      service_worker: './dist/background/index.js',
     },
-    icons: {
-      16: './assets/icon-512.png',
-      48: './assets/icon-512.png',
-      128: './assets/icon-512.png',
-    },
-    // tabGroups - for command: group-tabs
-    // tabs - for command: group-tabs
-    permissions: ['tabs', 'storage', 'notifications', 'activeTab', 'tabGroups'],
-    host_permissions: ['*://*/*'],
+    permissions: [
+      'tabs',
+      'tabGroups',
+      'storage',
+    ],
     content_scripts: [
       {
         matches: ['http://*/*', 'https://*/*'],
@@ -51,17 +40,5 @@ export async function getManifest() {
         matches: ['<all_urls>'],
       },
     ],
-    content_security_policy: {
-      extension_pages: isDev
-        // this is required on dev for Vite script to load
-        ? `script-src 'self' http://localhost:${port}; object-src 'self' http://localhost:${port}`
-        : 'script-src \'self\'; object-src \'self\'',
-    },
   }
-
-  if (isDev) {
-    manifest.permissions?.push('webNavigation')
-  }
-
-  return manifest
 }

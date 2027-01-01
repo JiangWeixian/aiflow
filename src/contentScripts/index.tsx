@@ -1,29 +1,20 @@
-// eslint-disable-next-line import/no-extraneous-dependencies
 import { createRoot } from 'react-dom/client'
-import { onMessage } from 'webext-bridge/content-script'
+import browser from 'webextension-polyfill'
 
-import { App } from './views/App'
+import { CommandPalette } from './components/command-palette'
 
-(() => {
-  console.info('[aiflow] Hello world from content script')
+import './views/style.css'
 
-  // communication example: send previous tab title from background page
-  onMessage('tab-prev', ({ data }) => {
-    console.log(`[aiflow] Navigate from page "${data.title}"`)
-  })
+const container = document.createElement('div')
+const root = document.createElement('div')
+const style = document.createElement('link')
+const shadow = container.attachShadow({
+  mode: __DEV__ ? 'open' : 'closed',
+})
 
-  // mount component to context window
-  const container = document.createElement('div')
-  const root = document.createElement('div')
-  container.className = 'aiflow'
-  container.id = 'aiflow'
-  const styleEl = document.createElement('link')
-  const shadowDOM = container.attachShadow?.({ mode: __DEV__ ? 'open' : 'closed' }) || container
-  styleEl.setAttribute('rel', 'stylesheet')
-  styleEl.setAttribute('href', browser.runtime.getURL('dist/contentScripts/style.css'))
-  shadowDOM.appendChild(styleEl)
-  shadowDOM.appendChild(root)
-  document.body.appendChild(container)
-  const $root = createRoot(root)
-  $root.render(<App />)
-})()
+container.id = 'pal'
+style.rel = 'stylesheet'
+style.href = browser.runtime.getURL('dist/contentScripts/style.css')
+shadow.append(style, root)
+document.body.appendChild(container)
+createRoot(root).render(<CommandPalette />)
