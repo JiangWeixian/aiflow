@@ -30,6 +30,12 @@ it('exposes the content script, public stylesheet, and native tab-grouping backg
     'tabGroups',
     'storage',
   ])
+  expect(manifest.icons).toEqual({
+    16: './assets/icon-16.png',
+    32: './assets/icon-32.png',
+    48: './assets/icon-48.png',
+    128: './assets/icon-128.png',
+  })
 
   expect(manifest).not.toHaveProperty('action')
   expect(manifest).not.toHaveProperty('options_ui')
